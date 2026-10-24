@@ -31,10 +31,14 @@ async function poll() {
   if (!key.value) return
   try {
     const response = await fetch(`/api/login/qr/status?key=${encodeURIComponent(key.value)}`)
-    const data = (await response.json()) as { status?: number; message?: string }
+    const data = (await response.json()) as {
+      status?: number
+      message?: string
+      loggedIn?: boolean
+    }
     const status = Number(data.status ?? 1)
 
-    if (status === 4) {
+    if (status === 4 || data.loggedIn) {
       stopPolling()
       message.value = '登录成功'
       emit('success')

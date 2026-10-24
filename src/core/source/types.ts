@@ -57,6 +57,7 @@ export interface MusicSource {
   getTrack(id: string): Promise<Track | undefined>
   getStream(track: Track): Promise<StreamHandle>
   search?(query: string): Promise<Track[]>
+  getLyrics?(track: Track): Promise<string | null>
   refresh?(): Promise<void>
   dispose?(): Promise<void>
 }

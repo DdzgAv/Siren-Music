@@ -280,6 +280,18 @@ export const usePlayerStore = defineStore('player', {
           // 试下一个大小写
         }
       }
+
+      // 在线音源：走音源自己的歌词接口
+      const source = getSource(track.sourceId)
+      if (!source?.getLyrics) return
+
+      try {
+        const raw = await source.getLyrics(track)
+        if (token !== lyricToken) return
+        if (raw) this.lyrics = parseLrc(raw)
+      } catch {
+        // 没有歌词就保持空
+      }
     },
 
     async importLyrics(file: File) {

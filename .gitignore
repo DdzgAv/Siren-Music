@@ -16,3 +16,4 @@ src/assets/fonts/*
 .vscode/*
 !.vscode/extensions.json
 .idea
+server/.session.json

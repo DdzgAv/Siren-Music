@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { getSource } from '@/core/source/registry'
 import { usePlayerStore } from '@/stores/player'
@@ -61,8 +61,15 @@ watch(loginOpen, (open) => {
   if (!open) void checkHealth()
 })
 
+let healthTimer: ReturnType<typeof setInterval> | null = null
+
 onMounted(() => {
   void checkHealth()
+  healthTimer = setInterval(() => void checkHealth(), 5000)
+})
+
+onBeforeUnmount(() => {
+  if (healthTimer) clearInterval(healthTimer)
 })
 
 function play(index: number) {

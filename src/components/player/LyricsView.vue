@@ -132,7 +132,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   position: fixed;
   top: 76px;
   right: 0;
-  bottom: 116px;
+  bottom: 0;
   left: 0;
   z-index: 24;
   display: flex;
@@ -172,7 +172,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   gap: 44px;
   flex: 1;
   min-height: 0;
-  padding: 8px 44px 32px;
+  padding: 8px 44px 120px;
 }
 
 .ly-side {

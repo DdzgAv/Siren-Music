@@ -1,10 +1,34 @@
 import http from 'node:http'
+import fs from 'node:fs'
 
 const PORT = Number(process.env.PORT || 8787)
 const UPSTREAM = (process.env.KUGOU_API_BASE || 'http://127.0.0.1:3000').replace(/\/+$/, '')
 
-/** 内存 cookie 罐：登录态只在服务端，前端拿不到原始 cookie */
+/** cookie 罐：只在服务端，前端拿不到原始 cookie；持久化到本地文件 */
 const cookies = new Map()
+const lyricCache = new Map()
+const SESSION_FILE = new URL('./.session.json', import.meta.url)
+
+function loadSession() {
+  try {
+    const data = JSON.parse(fs.readFileSync(SESSION_FILE, 'utf8'))
+    for (const [key, value] of Object.entries(data)) {
+      if (typeof value === 'string') cookies.set(key, value)
+    }
+  } catch {
+    // 首次启动没有会话文件
+  }
+}
+
+function saveSession() {
+  try {
+    fs.writeFileSync(SESSION_FILE, JSON.stringify(Object.fromEntries(cookies)), { mode: 0o600 })
+  } catch {
+    // 忽略磁盘错误
+  }
+}
+
+loadSession()
 
 function loadEnvCookie() {
   const raw = process.env.KUGOU_COOKIE || ''
@@ -26,10 +50,20 @@ function absorbCookies(headers) {
     const value = pair.slice(index + 1).trim()
     if (name) cookies.set(name, value)
   }
+  if (list.length > 0) saveSession()
 }
 
 function cookieString() {
-  return [...cookies.entries()].map(([key, value]) => `${key}=${value}`).join('; ')
+  return [...cookies.entries()].map(([key, value]) => `${key}=${value}`).join(';')
+}
+
+/** 取流只带认证 cookie；带设备指纹会和上游签名冲突，触发 20028 */
+const AUTH_COOKIE_KEYS = ['token', 'userid', 'vip_token', 'vip_type', 't1', 'dfid']
+
+function authCookieString() {
+  return AUTH_COOKIE_KEYS.filter((key) => cookies.has(key))
+    .map((key) => `${key}=${cookies.get(key)}`)
+    .join(';')
 }
 
 function isLoggedIn() {
@@ -115,7 +149,12 @@ async function handle(req, res) {
     } catch {
       upstreamOk = false
     }
-    send(res, 200, { ok: upstreamOk, provider: 'kugou', loggedIn: isLoggedIn() })
+    send(res, 200, {
+      ok: upstreamOk,
+      provider: 'kugou',
+      loggedIn: isLoggedIn(),
+      cookieNames: [...cookies.keys()],
+    })
     return
   }
 
@@ -141,16 +180,28 @@ async function handle(req, res) {
   if (trackMatch && req.method === 'GET') {
     const hash = decodeURIComponent(trackMatch[1] || '')
     const albumAudioId = url.searchParams.get('albumAudioId') || ''
-    const quality = url.searchParams.get('quality') || '320'
+    const requestedQuality = url.searchParams.get('quality') || '128'
 
     try {
-      const { body } = await upstream('/song/url', {
+      let { body } = await upstream('/song/url', {
         hash,
         album_audio_id: albumAudioId,
-        quality,
-        cookie: cookieString(),
+        quality: requestedQuality,
+        cookie: authCookieString(),
       })
-      const playUrl = pickUrl(body)
+      let playUrl = pickUrl(body)
+
+      // 320/flac 往往需要 VIP；没有地址时回退到 128
+      if (!playUrl && requestedQuality !== '128') {
+        const fallback = await upstream('/song/url', {
+          hash,
+          album_audio_id: albumAudioId,
+          quality: '128',
+          cookie: authCookieString(),
+        })
+        body = fallback.body
+        playUrl = pickUrl(body)
+      }
       if (playUrl) {
         send(res, 200, { url: playUrl })
         return
@@ -167,15 +218,67 @@ async function handle(req, res) {
     return
   }
 
-  if (path === '/api/login/qr' && req.method === 'GET') {
+  const lyricMatch = path.match(/^\/api\/track\/([^/]+)\/lyric$/)
+  if (lyricMatch && req.method === 'GET') {
+    const hash = decodeURIComponent(lyricMatch[1] || '')
+    const albumAudioId = url.searchParams.get('albumAudioId') || '0'
+    const duration = url.searchParams.get('duration') || '0'
+    const keyword = url.searchParams.get('keyword') || ''
+
+    if (lyricCache.has(hash)) {
+      send(res, 200, { lyric: lyricCache.get(hash) })
+      return
+    }
+
     try {
-      const { body } = await upstream('/login/qr/key', { type: 'web' })
-      const key = body?.data?.qrcode
-      const image = body?.data?.qrcode_img
-      if (!key) {
-        send(res, 502, { message: '二维码生成失败' })
+      const found = await upstream('/search/lyric', {
+        hash,
+        album_audio_id: albumAudioId,
+        duration,
+        keywords: keyword,
+        cookie: authCookieString(),
+      })
+      const candidates = found.body?.candidates ?? []
+      const candidate = candidates[0]
+
+      if (!candidate?.id || !candidate?.accesskey) {
+        send(res, 404, { message: '没有找到歌词' })
         return
       }
+
+      const downloaded = await upstream('/lyric', {
+        id: candidate.id,
+        accesskey: candidate.accesskey,
+        fmt: 'lrc',
+        decode: true,
+        cookie: authCookieString(),
+      })
+      const lyric = downloaded.body?.decodeContent || ''
+      lyricCache.set(hash, lyric)
+      send(res, 200, { lyric })
+    } catch (error) {
+      send(res, 502, { message: `歌词获取失败：${error?.message || ''}` })
+    }
+    return
+  }
+
+  if (path === '/api/login/qr' && req.method === 'GET') {
+    try {
+      const keyResponse = await upstream('/login/qr/key', { type: 'web', timestamp: Date.now() })
+      const key = keyResponse.body?.data?.qrcode || keyResponse.body?.data?.unikey || ''
+      if (!key) {
+        send(res, 502, { message: '二维码 key 生成失败' })
+        return
+      }
+
+      // 必须先 key 再 create；key 接口自带的图对应的是另一个会话
+      const created = await upstream('/login/qr/create', { key, qrimg: 1, timestamp: Date.now() })
+      const image =
+        created.body?.data?.base64 ||
+        created.body?.data?.qrimg ||
+        keyResponse.body?.data?.qrcode_img ||
+        ''
+
       send(res, 200, { key, image })
     } catch (error) {
       send(res, 502, { message: `登录服务不可用：${error?.message || ''}` })
@@ -186,8 +289,13 @@ async function handle(req, res) {
   if (path === '/api/login/qr/status' && req.method === 'GET') {
     const key = url.searchParams.get('key') || ''
     try {
-      const { body } = await upstream('/login/qr/check', { key, cookie: cookieString() })
+      const { body } = await upstream('/login/qr/check', {
+        key,
+        cookie: cookieString(),
+        timestamp: Date.now(),
+      })
       const status = Number(body?.data?.status ?? 0)
+      console.log(`[login] status=${status} cookies=${[...cookies.keys()].join(',')}`)
       send(res, 200, { status, loggedIn: isLoggedIn() })
     } catch (error) {
       send(res, 502, { message: `登录状态查询失败：${error?.message || ''}` })
@@ -198,6 +306,7 @@ async function handle(req, res) {
   if (path === '/api/logout' && req.method === 'POST') {
     cookies.delete('token')
     cookies.delete('userid')
+    saveSession()
     send(res, 200, { ok: true })
     return
   }

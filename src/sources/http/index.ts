@@ -48,11 +48,27 @@ export const kugouSource: MusicSource = {
     return data.tracks
   },
 
+  async getLyrics(track: Track): Promise<string | null> {
+    try {
+      const data = await request<{ lyric?: string }>(
+        `/api/track/${encodeURIComponent(track.id)}/lyric`,
+        {
+          albumAudioId: String(track.meta?.albumAudioId ?? ''),
+          duration: String(Math.round(track.duration * 1000)),
+          keyword: track.title,
+        },
+      )
+      return data.lyric || null
+    } catch {
+      return null
+    }
+  },
+
   async getStream(track: Track): Promise<StreamHandle> {
     const albumAudioId = String(track.meta?.albumAudioId ?? '')
     const data = await request<{ url: string }>(`/api/track/${encodeURIComponent(track.id)}/url`, {
       albumAudioId,
-      quality: '320',
+      quality: '128',
     })
     return { url: data.url, mimeType: 'audio/mpeg' }
   },

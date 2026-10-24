@@ -79,7 +79,7 @@
 - **M3：AudioEngine、状态机、队列与四种模式、进度/seek、队列抽屉、快捷键、失败跳过**
 - **M4：歌单与收藏（localStorage）+ 添加歌曲弹窗**
 - **M5：LRC 解析与同名歌词索引、全屏歌词页、点击跳转、手动导入**
-- **M7：BFF（health/search/取流/扫码登录）+ HttpSource + 在线搜索页**
+- **M7：BFF（health/search/取流/歌词/扫码登录）+ HttpSource + 在线搜索页；登录态持久化**
 - Vitest 单测（format、registry、scanner 合成 WAV）、ESLint、Prettier、构建
 
 未实现（按里程碑）：

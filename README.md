@@ -44,6 +44,9 @@ pnpm dev
 
 - 顶部 SEARCH 输入关键词回车 → 在线结果页
 - 未登录只能搜索；播放需要点「登录酷狗」扫码（酷狗风控）
+- 取流默认 128k（320k/无损需要 VIP，会自动回退）
+- 登录态持久化在 `server/.session.json`（已 gitignore），重启 BFF 不用重扫
+- 在线歌曲的歌词由 BFF 代理酷狗歌词接口，自动加载
 - 登录态只保存在 BFF 内存，刷新页面/重启 BFF 会失效
 - 不想启用在线源：`VITE_ENABLE_ONLINE=false pnpm dev`
 
