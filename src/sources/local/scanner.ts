@@ -2,7 +2,7 @@ import type { Track } from '@/core/source/types'
 import type { PickedDirectoryHandle, PickedFileHandle } from '@/types/fs'
 import { parseTrackMetadata } from '@/services/metadata'
 import { buildTrackId, getExtension, isSupportedAudio, stripExtension } from './audio-file'
-import { clearFileIndex, rememberFile } from './file-index'
+import { rememberFile } from './file-index'
 
 const PARSE_CONCURRENCY = 4
 
@@ -51,8 +51,6 @@ export async function scanLocalDirectory(
 ): Promise<Track[]> {
   const { recursive = true, onProgress, signal } = options
   const files: FoundFile[] = []
-
-  clearFileIndex()
 
   await collectFiles(root, '', files, recursive, signal)
 
@@ -105,9 +103,10 @@ export async function scanLocalDirectory(
 /**
  * 直接解析用户选中的文件（不经过目录句柄）。
  */
-export async function scanFiles(input: File[]): Promise<Track[]> {
-  clearFileIndex()
-
+export async function scanFiles(
+  input: File[],
+  onProgress?: (progress: ScanProgress) => void,
+): Promise<Track[]> {
   const tracks: Track[] = []
   const used = new Set<string>()
 
@@ -134,6 +133,7 @@ export async function scanFiles(input: File[]): Promise<Track[]> {
       fileSize: file.size,
     })
 
+    onProgress?.({ total: input.length, parsed: tracks.length, current: file.name })
     await new Promise((resolve) => setTimeout(resolve, 0))
   }
 

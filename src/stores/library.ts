@@ -25,8 +25,6 @@ export const useLibraryStore = defineStore('library', {
 
   actions: {
     beginScan() {
-      this.revokeCovers()
-      this.tracks = []
       this.status = 'scanning'
       this.progress = { total: 0, parsed: 0, current: '' }
     },
@@ -37,6 +35,27 @@ export const useLibraryStore = defineStore('library', {
       this.revokeCovers()
       this.tracks = tracks
       this.status = 'ready'
+    },
+    /**
+     * 追加导入：按 track.id 合并，重复文件更新元数据而不是重复出现。
+     * 返回新增数量。
+     */
+    addTracks(incoming: Track[]): number {
+      const before = this.tracks.length
+      const map = new Map(this.tracks.map((track) => [track.id, track]))
+
+      for (const track of incoming) {
+        const existing = map.get(track.id)
+        if (existing?.coverUrl && existing.coverUrl !== track.coverUrl) {
+          URL.revokeObjectURL(existing.coverUrl)
+        }
+        map.set(track.id, track)
+      }
+
+      this.tracks = [...map.values()]
+      this.status = 'ready'
+      this.progress = { total: this.tracks.length, parsed: this.tracks.length, current: '' }
+      return this.tracks.length - before
     },
     setStatus(status: LibraryStatus) {
       this.status = status

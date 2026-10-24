@@ -47,17 +47,17 @@ async function chooseFolder() {
     library.addFolder(handle.name)
     library.beginScan()
 
+    const total = library.progress.total
     const tracks = await scanLocalDirectory(handle, {
       onProgress: (progress) => library.updateScan(progress),
     })
 
-    const total = library.progress.total
-    library.setTracks(tracks)
+    const added = library.addTracks(tracks)
     const skipped = Math.max(total - tracks.length, 0)
     notify(
-      tracks.length
-        ? `已导入 ${tracks.length} 首歌曲${skipped > 0 ? `，跳过 ${skipped} 个文件` : ''}`
-        : '这个文件夹里没有可播放的音频',
+      added > 0
+        ? `已添加 ${added} 首歌曲${skipped > 0 ? `，跳过 ${skipped} 个文件` : ''}`
+        : '没有新的歌曲（可能已经导入过）',
     )
   } catch (error) {
     library.setStatus('idle')
@@ -74,9 +74,9 @@ async function chooseFiles() {
 
   library.beginScan()
   try {
-    const tracks = await scanFiles(files)
-    library.setTracks(tracks)
-    notify(tracks.length ? `已导入 ${tracks.length} 首歌曲` : '选中的文件里没有支持的音频')
+    const tracks = await scanFiles(files, (progress) => library.updateScan(progress))
+    const added = library.addTracks(tracks)
+    notify(added > 0 ? `已添加 ${added} 首歌曲` : '没有新的歌曲（可能已经导入过）')
   } catch {
     library.setStatus('idle')
     notify('解析文件失败，请重试')
@@ -224,7 +224,7 @@ function play(index: number) {
         <span>时长</span>
       </div>
 
-      <div v-if="scanning" class="panel">
+      <div v-if="scanning && !library.tracks.length" class="panel">
         <p class="panel-title">正在扫描…</p>
         <p class="panel-text">
           {{ library.progress.parsed }} / {{ library.progress.total || '…' }} 首
@@ -235,32 +235,38 @@ function play(index: number) {
         </div>
       </div>
 
-      <div v-else-if="library.tracks.length" class="rows">
-        <button
-          v-for="(track, index) in library.tracks"
-          :key="track.id"
-          class="row"
-          type="button"
-          @click="play(index)"
-        >
-          <span class="idx">{{ index + 1 }}</span>
-          <span class="song">
-            <span class="cover">
-              <img v-if="track.coverUrl" :src="track.coverUrl" alt="" loading="lazy" />
-              <span v-else class="cover-ph">{{ track.format.slice(0, 3).toUpperCase() }}</span>
-            </span>
-            <span class="names">
-              <span class="name">{{ track.title }}</span>
-              <span class="sub">
-                {{ track.format.toUpperCase() }} · {{ formatFileSize(track.fileSize) }}
+      <template v-else-if="library.tracks.length">
+        <div v-if="scanning" class="progress progress--inline">
+          <div class="progress-fill" :style="{ width: `${percent}%` }"></div>
+        </div>
+
+        <div class="rows">
+          <button
+            v-for="(track, index) in library.tracks"
+            :key="track.id"
+            class="row"
+            type="button"
+            @click="play(index)"
+          >
+            <span class="idx">{{ index + 1 }}</span>
+            <span class="song">
+              <span class="cover">
+                <img v-if="track.coverUrl" :src="track.coverUrl" alt="" loading="lazy" />
+                <span v-else class="cover-ph">{{ track.format.slice(0, 3).toUpperCase() }}</span>
+              </span>
+              <span class="names">
+                <span class="name">{{ track.title }}</span>
+                <span class="sub">
+                  {{ track.format.toUpperCase() }} · {{ formatFileSize(track.fileSize) }}
+                </span>
               </span>
             </span>
-          </span>
-          <span class="cell">{{ track.artist }}</span>
-          <span class="cell">{{ track.album }}</span>
-          <span class="time">{{ formatDuration(track.duration) }}</span>
-        </button>
-      </div>
+            <span class="cell">{{ track.artist }}</span>
+            <span class="cell">{{ track.album }}</span>
+            <span class="time">{{ formatDuration(track.duration) }}</span>
+          </button>
+        </div>
+      </template>
 
       <div v-else class="panel">
         <p class="panel-title">还没有音乐</p>
@@ -514,6 +520,11 @@ function play(index: number) {
 
 .list-head span:last-child {
   text-align: right;
+}
+
+.progress--inline {
+  width: 100%;
+  margin: 10px 0 6px;
 }
 
 .progress {
