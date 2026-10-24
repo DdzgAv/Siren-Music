@@ -6,7 +6,9 @@ import { usePlaylistStore } from '@/stores/playlist'
 import { isDirectoryPickerSupported, pickAudioFiles, pickMusicDirectory } from '@/adapters/fs'
 import { scanFiles, scanLocalDirectory } from '@/sources/local/scanner'
 import { useNotice } from '@/composables/useNotice'
-import { formatDuration, formatFileSize } from '@/utils/format'
+import TrackList from '@/components/library/TrackList.vue'
+import AddTracksDialog from '@/components/library/AddTracksDialog.vue'
+import type { Track } from '@/core/source/types'
 
 type TabId = 'playlists' | 'favorites' | 'local'
 type SubTabId = 'created' | 'saved'
@@ -19,7 +21,11 @@ const supported = isDirectoryPickerSupported()
 
 const tab = ref<TabId>('playlists')
 const subTab = ref<SubTabId>('created')
-const selectedPlaylist = ref<string | null>('liked')
+const selectedPlaylist = ref<string | null>(null)
+const creating = ref(false)
+const newName = ref('')
+const addingTo = ref<string | null>(null)
+const confirmingDelete = ref(false)
 
 const tabs: Array<{ id: TabId; label: string }> = [
   { id: 'playlists', label: '歌单' },
@@ -32,7 +38,25 @@ const percent = computed(() => {
   const { total, parsed } = library.progress
   return total > 0 ? Math.round((parsed / total) * 100) : 0
 })
-const likedCount = computed(() => playlist.favorites.length)
+
+const activePlaylist = computed(() => {
+  if (!selectedPlaylist.value || selectedPlaylist.value === 'liked') return undefined
+  return playlist.getPlaylist(selectedPlaylist.value)
+})
+
+const favorites = computed(() => library.tracks.filter((track) => playlist.isFavorite(track.id)))
+
+const visibleTracks = computed<Track[]>(() => {
+  if (selectedPlaylist.value === 'liked') return favorites.value
+  const target = activePlaylist.value
+  if (!target) return []
+  const map = new Map(library.tracks.map((track) => [track.id, track]))
+  return target.trackIds.map((id) => map.get(id)).filter((track): track is Track => Boolean(track))
+})
+
+const viewTitle = computed(() =>
+  selectedPlaylist.value === 'liked' ? '我喜欢的音乐' : (activePlaylist.value?.name ?? ''),
+)
 
 async function chooseFolder() {
   if (scanning.value) return
@@ -46,8 +70,8 @@ async function chooseFolder() {
     if (!handle) return
     library.addFolder(handle.name)
     library.beginScan()
-
     const total = library.progress.total
+
     const tracks = await scanLocalDirectory(handle, {
       onProgress: (progress) => library.updateScan(progress),
     })
@@ -59,9 +83,8 @@ async function chooseFolder() {
         ? `已添加 ${added} 首歌曲${skipped > 0 ? `，跳过 ${skipped} 个文件` : ''}`
         : '没有新的歌曲（可能已经导入过）',
     )
-  } catch (error) {
+  } catch {
     library.setStatus('idle')
-    if (error instanceof DOMException && error.name === 'AbortError') return
     notify('扫描失败，请重试')
   }
 }
@@ -85,6 +108,66 @@ async function chooseFiles() {
 
 function play(index: number) {
   void player.playQueue(library.tracks, index)
+}
+
+function playVisible(index: number) {
+  void player.playQueue(visibleTracks.value, index)
+}
+
+function playFavorites(index: number) {
+  void player.playQueue(favorites.value, index)
+}
+
+function playAll() {
+  if (visibleTracks.value.length > 0) void player.playQueue(visibleTracks.value, 0)
+}
+
+function playAllFavorites() {
+  if (favorites.value.length > 0) void player.playQueue(favorites.value, 0)
+}
+
+function removeVisible(index: number) {
+  const track = visibleTracks.value[index]
+  if (!track) return
+  if (selectedPlaylist.value === 'liked') {
+    playlist.toggleFavorite(track.id)
+    return
+  }
+  if (activePlaylist.value) playlist.removeTrack(activePlaylist.value.id, track.id)
+}
+
+function removeFavorite(index: number) {
+  const track = favorites.value[index]
+  if (track) playlist.toggleFavorite(track.id)
+}
+
+function confirmCreate() {
+  const id = playlist.createPlaylist(newName.value)
+  if (!id) return
+  selectedPlaylist.value = id
+  subTab.value = 'created'
+  newName.value = ''
+  creating.value = false
+}
+
+function cancelCreate() {
+  creating.value = false
+  newName.value = ''
+}
+
+function requestDelete() {
+  const id = activePlaylist.value?.id
+  if (!id) return
+  if (!confirmingDelete.value) {
+    confirmingDelete.value = true
+    window.setTimeout(() => {
+      confirmingDelete.value = false
+    }, 2500)
+    return
+  }
+  playlist.removePlaylist(id)
+  selectedPlaylist.value = null
+  confirmingDelete.value = false
 }
 </script>
 
@@ -124,6 +207,20 @@ function play(index: number) {
         >
           我收藏的
         </button>
+
+        <div class="new-playlist">
+          <input
+            v-if="creating"
+            v-model="newName"
+            class="new-input"
+            type="text"
+            placeholder="歌单名称，回车创建"
+            autofocus
+            @keyup.enter="confirmCreate"
+            @keyup.esc="cancelCreate"
+          />
+          <button v-else class="new-btn" type="button" @click="creating = true">+ 新建歌单</button>
+        </div>
       </div>
 
       <div class="playlist-layout">
@@ -137,7 +234,7 @@ function play(index: number) {
             <span class="pl-cover liked">♥</span>
             <span class="pl-info">
               <span class="pl-name">我喜欢的音乐</span>
-              <span class="pl-count">{{ likedCount }}首</span>
+              <span class="pl-count">{{ favorites.length }}首</span>
             </span>
           </button>
 
@@ -162,7 +259,7 @@ function play(index: number) {
           <p v-if="subTab === 'saved'" class="pl-empty">还没有收藏歌单</p>
         </aside>
 
-        <div class="canvas">
+        <div v-if="!selectedPlaylist" class="canvas">
           <span class="corner c-tl"></span>
           <span class="corner c-tr"></span>
           <span class="corner c-bl"></span>
@@ -170,11 +267,87 @@ function play(index: number) {
           <span class="diagonal"></span>
           <span class="canvas-none"><span>NONE</span></span>
         </div>
+
+        <div v-else class="playlist-main">
+          <header class="pl-head">
+            <div>
+              <p class="page-label">
+                {{ selectedPlaylist === 'liked' ? 'FAVORITES' : 'PLAYLIST' }}
+              </p>
+              <h2 class="pl-title">{{ viewTitle }}</h2>
+              <p class="pl-sub">{{ visibleTracks.length }} 首歌曲</p>
+            </div>
+            <div class="pl-actions">
+              <button
+                class="btn btn--ghost"
+                type="button"
+                :disabled="visibleTracks.length === 0"
+                @click="playAll"
+              >
+                播放全部
+              </button>
+              <button
+                v-if="activePlaylist"
+                class="btn btn--ghost"
+                type="button"
+                @click="addingTo = activePlaylist.id"
+              >
+                添加歌曲
+              </button>
+              <button
+                v-if="activePlaylist"
+                class="btn btn--ghost"
+                type="button"
+                @click="requestDelete"
+              >
+                {{ confirmingDelete ? '确认删除' : '删除歌单' }}
+              </button>
+            </div>
+          </header>
+
+          <TrackList
+            v-if="visibleTracks.length"
+            :tracks="visibleTracks"
+            removable
+            @play="playVisible"
+            @remove="removeVisible"
+          />
+          <p v-else class="pl-empty pl-empty--main">
+            {{
+              selectedPlaylist === 'liked'
+                ? '还没有收藏歌曲：播放时点底部播放条的 ♡'
+                : '歌单是空的：点「添加歌曲」从曲库挑选'
+            }}
+          </p>
+        </div>
       </div>
     </template>
 
     <template v-else-if="tab === 'favorites'">
-      <div class="canvas canvas--full">
+      <header class="pl-head pl-head--block">
+        <div>
+          <p class="page-label">FAVORITES</p>
+          <h2 class="pl-title">我的收藏</h2>
+          <p class="pl-sub">{{ favorites.length }} 首歌曲</p>
+        </div>
+        <button
+          class="btn btn--ghost"
+          type="button"
+          :disabled="favorites.length === 0"
+          @click="playAllFavorites"
+        >
+          播放全部
+        </button>
+      </header>
+
+      <TrackList
+        v-if="favorites.length"
+        :tracks="favorites"
+        removable
+        @play="playFavorites"
+        @remove="removeFavorite"
+      />
+      <div v-else class="canvas canvas--full">
         <span class="corner c-tl"></span>
         <span class="corner c-tr"></span>
         <span class="corner c-bl"></span>
@@ -239,33 +412,7 @@ function play(index: number) {
         <div v-if="scanning" class="progress progress--inline">
           <div class="progress-fill" :style="{ width: `${percent}%` }"></div>
         </div>
-
-        <div class="rows">
-          <button
-            v-for="(track, index) in library.tracks"
-            :key="track.id"
-            class="row"
-            type="button"
-            @click="play(index)"
-          >
-            <span class="idx">{{ index + 1 }}</span>
-            <span class="song">
-              <span class="cover">
-                <img v-if="track.coverUrl" :src="track.coverUrl" alt="" loading="lazy" />
-                <span v-else class="cover-ph">{{ track.format.slice(0, 3).toUpperCase() }}</span>
-              </span>
-              <span class="names">
-                <span class="name">{{ track.title }}</span>
-                <span class="sub">
-                  {{ track.format.toUpperCase() }} · {{ formatFileSize(track.fileSize) }}
-                </span>
-              </span>
-            </span>
-            <span class="cell">{{ track.artist }}</span>
-            <span class="cell">{{ track.album }}</span>
-            <span class="time">{{ formatDuration(track.duration) }}</span>
-          </button>
-        </div>
+        <TrackList :tracks="library.tracks" @play="play" />
       </template>
 
       <div v-else class="panel">
@@ -278,6 +425,8 @@ function play(index: number) {
         <p class="hint">支持 Chrome / Edge · 不上传文件</p>
       </div>
     </template>
+
+    <AddTracksDialog :open="addingTo !== null" :playlist-id="addingTo" @close="addingTo = null" />
   </section>
 </template>
 
@@ -327,6 +476,7 @@ function play(index: number) {
 
 .subtabs {
   display: flex;
+  align-items: center;
   gap: 18px;
   padding: 8px 0 6px;
 }
@@ -342,6 +492,28 @@ function play(index: number) {
   font-weight: 700;
   text-decoration: underline;
   text-underline-offset: 4px;
+}
+
+.new-playlist {
+  margin-left: auto;
+}
+
+.new-btn {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.new-btn:hover {
+  color: var(--ink);
+}
+
+.new-input {
+  width: 180px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--ink);
+  outline: 0;
+  font-size: 11px;
 }
 
 .playlist-layout {
@@ -419,6 +591,10 @@ function play(index: number) {
   font-size: 11px;
 }
 
+.pl-empty--main {
+  padding: 32px 0;
+}
+
 .canvas {
   position: relative;
   min-height: 560px;
@@ -426,8 +602,8 @@ function play(index: number) {
 }
 
 .canvas--full {
-  margin-top: 24px;
-  min-height: 620px;
+  margin-top: 20px;
+  min-height: 560px;
 }
 
 .corner {
@@ -491,6 +667,47 @@ function play(index: number) {
   background: var(--bg);
 }
 
+.playlist-main {
+  min-width: 0;
+  padding-top: 4px;
+}
+
+.pl-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  padding-bottom: 16px;
+}
+
+.pl-head--block {
+  padding-top: 20px;
+}
+
+.pl-title {
+  margin: 6px 0 2px;
+  font-size: 24px;
+  line-height: 1.2;
+}
+
+.pl-sub {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.pl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pl-actions .btn {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 11px;
+}
+
 .local-head {
   display: flex;
   align-items: flex-end;
@@ -522,11 +739,6 @@ function play(index: number) {
   text-align: right;
 }
 
-.progress--inline {
-  width: 100%;
-  margin: 10px 0 6px;
-}
-
 .progress {
   width: min(420px, 100%);
   height: 2px;
@@ -534,103 +746,15 @@ function play(index: number) {
   background: var(--line);
 }
 
+.progress--inline {
+  width: 100%;
+  margin: 10px 0 6px;
+}
+
 .progress-fill {
   height: 100%;
   background: var(--ink);
   transition: width 0.2s ease;
-}
-
-.rows {
-  display: flex;
-  flex-direction: column;
-}
-
-.row {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 2.2fr) minmax(0, 1.2fr) minmax(0, 1.2fr) 60px;
-  gap: 16px;
-  align-items: center;
-  width: 100%;
-  padding: 7px 12px;
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-  transition: background 0.12s ease;
-}
-
-.row:hover {
-  background: var(--soft);
-}
-
-.idx {
-  font-family: var(--font-display);
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.song {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.cover {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  flex: 0 0 auto;
-  border: 1px solid var(--line);
-  background: var(--soft);
-  overflow: hidden;
-}
-
-.cover img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.cover-ph {
-  font-family: var(--font-display);
-  font-size: 7px;
-  letter-spacing: 0.06em;
-  color: #9ca3af;
-}
-
-.names {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.name {
-  overflow: hidden;
-  font-size: 13px;
-  font-weight: 600;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.sub {
-  font-size: 10px;
-  letter-spacing: 0.06em;
-  color: var(--muted);
-}
-
-.cell {
-  overflow: hidden;
-  font-size: 12px;
-  color: var(--steel);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.time {
-  font-family: var(--font-display);
-  font-size: 11px;
-  color: var(--muted);
-  text-align: right;
 }
 
 .btn:disabled {
@@ -652,18 +776,17 @@ function play(index: number) {
     min-height: 280px;
   }
 
-  .local-head {
+  .local-head,
+  .pl-head {
     align-items: flex-start;
     flex-direction: column;
   }
 
-  .list-head,
-  .row {
+  .list-head {
     grid-template-columns: 32px minmax(0, 2fr) minmax(0, 1.4fr) 50px;
   }
 
-  .list-head span:nth-child(4),
-  .row .cell:nth-of-type(2) {
+  .list-head span:nth-child(4) {
     display: none;
   }
 }

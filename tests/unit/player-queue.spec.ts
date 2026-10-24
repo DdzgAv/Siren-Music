@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import {
-  buildOrder,
-  cycleMode,
-  MODE_LABELS,
-  nextCursor,
-  prevCursor,
-} from '@/core/player/queue'
+import { buildOrder, cycleMode, MODE_LABELS, nextCursor, prevCursor } from '@/core/player/queue'
 
 describe('play queue helpers', () => {
   it('keeps natural order for non-shuffle modes', () => {

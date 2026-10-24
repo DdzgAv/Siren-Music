@@ -4,9 +4,7 @@ import { usePlayerStore } from '@/stores/player'
 function isTyping(target: EventTarget | null): boolean {
   const element = target as HTMLElement | null
   if (!element) return false
-  return (
-    element.tagName === 'INPUT' || element.tagName === 'TEXTAREA' || element.isContentEditable
-  )
+  return element.tagName === 'INPUT' || element.tagName === 'TEXTAREA' || element.isContentEditable
 }
 
 /**

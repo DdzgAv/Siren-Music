@@ -42,8 +42,9 @@
 
 | 任务 | 里程碑 | 状态 |
 |---|---|---|
-| [M2-01 选择文件夹并扫描](M2-01-scan-folder.md) | M2 | 待开始 |
-| [M2-02 元数据与封面](M2-02-metadata.md) | M2 | 待开始 |
-| [M3-01 播放器内核](M3-01-player-engine.md) | M3 | 待开始 |
+| [M2-01 选择文件夹并扫描](M2-01-scan-folder.md) | M2 | 已完成 |
+| [M2-02 元数据与封面](M2-02-metadata.md) | M2 | 已完成 |
+| [M3-01 播放器内核](M3-01-player-engine.md) | M3 | 已完成 |
+| [M4-01 歌单与收藏](M4-01-playlists.md) | M4 | 已完成 |
 | [M6-01 视频时间轴同步](M6-01-video-sync.md) | M6 | 待开始 |
 | [M7-01 在线音源 BFF](M7-01-http-source.md) | M7 | 待开始 |

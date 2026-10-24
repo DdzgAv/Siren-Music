@@ -32,7 +32,12 @@ const player = usePlayerStore()
             <span class="q-artist">{{ track.artist }}</span>
           </span>
           <span class="q-time">{{ formatDuration(track.duration) }}</span>
-          <button class="q-remove" type="button" aria-label="移出队列" @click.stop="player.removeAt(i)">
+          <button
+            class="q-remove"
+            type="button"
+            aria-label="移出队列"
+            @click.stop="player.removeAt(i)"
+          >
             ×
           </button>
         </li>

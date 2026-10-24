@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { usePlayerStore } from '@/stores/player'
+import { usePlaylistStore } from '@/stores/playlist'
 import { useNotice } from '@/composables/useNotice'
 import { formatDuration } from '@/utils/format'
 
 const player = usePlayerStore()
+const playlist = usePlaylistStore()
 const { notify } = useNotice()
 
 const title = computed(() => player.current?.title ?? '未在播放')
@@ -23,6 +25,18 @@ const volume = computed({
 
 function onSeek(event: Event) {
   player.seek(Number((event.target as HTMLInputElement).value))
+}
+
+const isFavorite = computed(() => (player.current ? playlist.isFavorite(player.current.id) : false))
+
+function toggleFavorite() {
+  if (!player.current) {
+    notify('先播放一首歌再收藏')
+    return
+  }
+  const next = !isFavorite.value
+  playlist.toggleFavorite(player.current.id)
+  notify(next ? '已加入收藏' : '已取消收藏')
 }
 </script>
 
@@ -84,9 +98,17 @@ function onSeek(event: Event) {
     </div>
 
     <div class="extras">
-      <button class="ctrl" aria-label="收藏" @click="notify('收藏将在后续接入')">
+      <button
+        class="ctrl heart"
+        :class="{ 'is-on': isFavorite }"
+        :aria-label="isFavorite ? '取消收藏' : '收藏'"
+        @click="toggleFavorite"
+      >
         <svg viewBox="0 0 20 20" aria-hidden="true">
-          <path d="M10 16s-6-3.8-6-8a3.2 3.2 0 0 1 6-1.6A3.2 3.2 0 0 1 16 8c0 4.2-6 8-6 8Z" />
+          <path
+            d="M10 16s-6-3.8-6-8a3.2 3.2 0 0 1 6-1.6A3.2 3.2 0 0 1 16 8c0 4.2-6 8-6 8Z"
+            :fill="isFavorite ? 'currentColor' : 'none'"
+          />
         </svg>
       </button>
 
@@ -221,6 +243,10 @@ function onSeek(event: Event) {
 .ctrl:hover,
 .ctrl.is-on {
   color: var(--ink);
+}
+
+.ctrl.heart.is-on {
+  color: var(--accent);
 }
 
 .ctrl svg {

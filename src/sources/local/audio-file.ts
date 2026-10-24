@@ -17,4 +17,3 @@ export function isSupportedAudio(name: string): boolean {
 export function buildTrackId(path: string): string {
   return `local:${path}`
 }
-
