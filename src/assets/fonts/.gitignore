@@ -1,0 +1,9 @@
+# 商业字体不提交到公开仓库。
+# 本地安装 Bender / Geometos / Gilroy 后，浏览器会按 font-family 自动使用；
+# 其他人克隆仓库时回退到开源字体（Rajdhani / Chakra Petch 等）。
+*.woff
+*.woff2
+*.ttf
+*.otf
+*.eot
+!.gitignore

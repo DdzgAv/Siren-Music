@@ -1,0 +1,45 @@
+# 任务：在线音源（BFF + Provider + HttpSource）
+
+状态：待开始
+里程碑：M7
+关联需求：FR-10.1 ~ FR-10.5、§6
+
+## 背景
+
+本地曲库完成后，接入在线音源。默认酷狗（`MakcRe/KuGouMusicApi`），落雪（LX）只留 Provider 接口。注意：实测取播放地址会被风控（`20028`），必须做登录与降级。
+
+## 目标
+
+1. `server/`：Node BFF，提供 `/api/health`、`/api/search`、`/api/track/:id/url`、`/api/login/qr`。
+2. BFF 内 `Provider` 抽象：`kuGou`（默认）、`lx`（空实现，抛未实现）。
+3. 前端 `sources/http`：实现 `MusicSource`，只调 `/api`。
+4. 登录：二维码流程，cookie 只存在 BFF，不下发前端。
+5. 失败降级：取流失败跳过并提示，连续失败不阻塞队列；在线源可一键关闭。
+
+## 改动范围
+
+- 新增：`server/**`、`src/sources/http/**`、`src/services/api.ts`
+- 允许改：`src/sources/index.ts`、`src/stores/library.ts`、`src/views/LibraryView.vue`
+- 禁止改：`src/core/player/**`、`src/core/source/types.ts` 的接口签名
+
+## 实现提示
+
+- BFF 用 Fastify/Express 均可；加 `@fastify/cors` 或手写 CORS，仅允许本地/部署域名。
+- `Provider` 接口：`search(q)`、`getUrl(id, quality)`、`getLyric(id)`；返回统一 `Track`。
+- 酷狗 provider 包 `KuGouMusicApi`（默认 3000），BFF 负责注入 cookie、重试、错误归一。
+- 登录态存 BFF 内存/加密文件；前端只拿 `loggedIn: boolean`。
+- 开发时 Vite `server.proxy` 把 `/api` 指到 BFF。
+
+## 验收
+
+- [ ] 四条 DoD 命令通过（BFF 单独 `pnpm --dir server test`）
+- [ ] `/api/search?q=周杰伦` 返回统一 `Track[]`，前端能展示在线结果并标注来源
+- [ ] 未登录时取流失败自动跳过，本地播放不受影响
+- [ ] 二维码登录成功后能取到播放地址（若风控仍拦，记录错误并降级）
+- [ ] 前端 Network 中看不到原始 cookie
+- [ ] `lx` provider 调用时返回"未实现"，不影响默认流程
+
+## 参考
+
+- `docs/需求文档.md` §6（含实测记录与 Provider 设计）
+- `MakcRe/KuGouMusicApi` 文档

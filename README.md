@@ -1,0 +1,71 @@
+# Hydrogen Web · 多音源音乐播放器
+
+基于 Web 的音乐播放器，毕业设计项目。本地文件夹为主音源，在线音源通过自建网关接入，支持视频时间轴同步。
+
+**当前状态：M1 骨架**（路由、布局、空状态、音源接口、测试与构建已通；扫描/播放/视频在后续里程碑）。
+
+## 快速开始
+
+```bash
+pnpm install
+pnpm dev        # http://localhost:8080
+```
+
+> 没有 pnpm？`npm i -g pnpm`，或临时 `npx pnpm install`。
+> 8080 被占用时：`pnpm dev --port 8081`。
+
+## 脚本
+
+| 命令 | 作用 |
+|---|---|
+| `pnpm dev` | 开发服务器（8080） |
+| `pnpm build` | 类型检查 + 生产构建 |
+| `pnpm preview` | 预览构建产物 |
+| `pnpm typecheck` | vue-tsc |
+| `pnpm test` | Vitest 单测 |
+| `pnpm lint` | ESLint |
+| `pnpm format` | Prettier |
+
+## 目录
+
+```
+src/
+├── core/        播放器与音源抽象（与框架无关）
+├── sources/     音源实现（local / http）
+├── adapters/    浏览器能力封装（fs / audio / video）
+├── services/    元数据、存储等
+├── stores/      Pinia
+├── components/  布局与通用组件
+├── views/       页面
+├── styles/      设计令牌与全局样式
+└── utils/       纯函数
+tests/unit/      Vitest
+docs/            需求、架构、任务卡
+```
+
+## 环境要求
+
+- Node 20+
+- pnpm
+- Chrome / Edge（Safari、Firefox 不支持目录句柄）
+- TypeScript 固定 5.9.x（vue-tsc 暂不兼容 TS 7）
+
+## 文档
+
+- [需求文档](需求文档.md)
+- [架构说明](docs/architecture.md)
+- [任务卡](docs/tasks/README.md)
+- [论文规范](docs/论文规范.md)
+- [AGENTS.md](AGENTS.md)（给 Codex 的说明书）
+
+## 状态
+
+| 里程碑 | 内容 | 状态 |
+|---|---|---|
+| M1 | 骨架：路由、布局、空状态、音源接口、测试 | ✅ |
+| M2 | 本地曲库：选目录、扫描、元数据、列表 | ⬜ |
+| M3 | 播放器：状态机、队列、进度 | ⬜ |
+| M5 | 歌词 | ⬜ |
+| M6 | 视频时间轴同步 | ⬜ |
+| M7 | 在线音源（BFF） | ⬜ |
+| M8 | 测试与部署 | ⬜ |

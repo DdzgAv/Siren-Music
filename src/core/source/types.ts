@@ -1,0 +1,66 @@
+export type SourceId = string
+
+export type AudioFormat = 'wav' | 'mp3' | 'flac' | (string & {})
+
+export interface Track {
+  id: string
+  sourceId: SourceId
+  nativeId: string
+  title: string
+  artist: string
+  album: string
+  duration: number
+  format: AudioFormat
+  coverUrl?: string
+  fileSize?: number
+}
+
+export interface SourceCapabilities {
+  search: boolean
+  stream: boolean
+  cover: boolean
+  persistent: boolean
+}
+
+export interface StreamHandle {
+  url: string
+  mimeType: string
+  revoke?: () => void
+}
+
+export interface StorageService {
+  get<T>(key: string): Promise<T | undefined>
+  set<T>(key: string, value: T): Promise<void>
+  remove(key: string): Promise<void>
+}
+
+export interface Logger {
+  info(...args: unknown[]): void
+  warn(...args: unknown[]): void
+  error(...args: unknown[]): void
+}
+
+export interface SourceContext {
+  storage: StorageService
+  logger: Logger
+}
+
+export interface MusicSource {
+  readonly id: SourceId
+  readonly name: string
+  readonly capabilities: SourceCapabilities
+
+  init(ctx: SourceContext): Promise<void>
+  list(): Promise<Track[]>
+  getTrack(id: string): Promise<Track | undefined>
+  getStream(track: Track): Promise<StreamHandle>
+  search?(query: string): Promise<Track[]>
+  refresh?(): Promise<void>
+  dispose?(): Promise<void>
+}
+
+export interface SourceFactory {
+  id: SourceId
+  name: string
+  create(ctx: SourceContext): Promise<MusicSource>
+}

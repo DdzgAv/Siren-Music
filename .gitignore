@@ -1,0 +1,18 @@
+node_modules
+dist
+coverage
+.DS_Store
+*.local
+.env
+.env.*
+!.env.example
+*.log
+
+# 商业字体不提交到公开仓库（见需求文档 R9）
+src/assets/fonts/*
+!src/assets/fonts/.gitignore
+
+# 编辑器
+.vscode/*
+!.vscode/extensions.json
+.idea
