@@ -28,11 +28,15 @@ function onSearch(event: KeyboardEvent) {
     </div>
 
     <label class="search">
+      <span class="sc sc-tl"></span>
+      <span class="sc sc-tr"></span>
+      <span class="sc sc-bl"></span>
+      <span class="sc sc-br"></span>
       <svg viewBox="0 0 20 20" aria-hidden="true">
         <circle cx="8.5" cy="8.5" r="5.5" />
         <path d="m13 13 4 4" />
       </svg>
-      <input type="search" placeholder="搜索歌曲、专辑、艺术家" @keyup.enter="onSearch" />
+      <input type="search" placeholder="SEARCH" @keyup.enter="onSearch" />
     </label>
 
     <nav class="nav" aria-label="主导航">
@@ -115,22 +119,53 @@ function onSearch(event: KeyboardEvent) {
 }
 
 .search {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 250px;
-  height: 34px;
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  background: var(--soft);
-  transition:
-    border-color 0.15s ease,
-    background 0.15s ease;
+  width: 132px;
+  height: 32px;
+  padding: 0 10px;
+  transition: width 0.2s ease;
 }
 
 .search:focus-within {
-  border-color: var(--ink);
-  background: #fff;
+  width: 250px;
+}
+
+.sc {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border: 1px solid var(--ink);
+}
+
+.sc-tl {
+  top: 0;
+  left: 0;
+  border-right: 0;
+  border-bottom: 0;
+}
+
+.sc-tr {
+  top: 0;
+  right: 0;
+  border-left: 0;
+  border-bottom: 0;
+}
+
+.sc-bl {
+  bottom: 0;
+  left: 0;
+  border-top: 0;
+  border-right: 0;
+}
+
+.sc-br {
+  right: 0;
+  bottom: 0;
+  border-top: 0;
+  border-left: 0;
 }
 
 .search svg {
@@ -148,11 +183,14 @@ function onSearch(event: KeyboardEvent) {
   border: 0;
   outline: 0;
   background: transparent;
-  font-size: 12px;
+  font-family: var(--font-display);
+  font-size: 10px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
 }
 
 .search input::placeholder {
-  color: #9ca3af;
+  color: var(--ink);
 }
 
 .nav {
@@ -193,7 +231,7 @@ function onSearch(event: KeyboardEvent) {
   }
 
   .search {
-    width: 180px;
+    width: 110px;
   }
 
   .nav {
