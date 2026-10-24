@@ -20,13 +20,19 @@ function onSearch(event: KeyboardEvent) {
 
 <template>
   <header class="topbar">
+    <div class="logo-frame" aria-hidden="true">
+      <span class="corner tl"></span>
+      <span class="corner tr"></span>
+      <span class="corner bl"></span>
+      <span class="corner br"></span>
+    </div>
+
     <label class="search">
       <svg viewBox="0 0 20 20" aria-hidden="true">
         <circle cx="8.5" cy="8.5" r="5.5" />
         <path d="m13 13 4 4" />
       </svg>
       <input type="search" placeholder="搜索歌曲、专辑、艺术家" @keyup.enter="onSearch" />
-      <span class="search-key">/</span>
     </label>
 
     <nav class="nav" aria-label="主导航">
@@ -40,46 +46,81 @@ function onSearch(event: KeyboardEvent) {
         {{ item.label }}
       </RouterLink>
     </nav>
-
-    <div class="tools">
-      <RouterLink class="icon-btn" to="/settings" aria-label="设置">
-        <svg viewBox="0 0 20 20" aria-hidden="true">
-          <circle cx="10" cy="10" r="2.6" />
-          <path
-            d="M10 2.5v2M10 15.5v2M2.5 10h2M15.5 10h2M4.7 4.7l1.4 1.4M13.9 13.9l1.4 1.4M15.3 4.7l-1.4 1.4M6.1 13.9l-1.4 1.4"
-          />
-        </svg>
-      </RouterLink>
-      <button class="avatar" type="button" aria-label="账户" @click="notify('账户功能暂未开放')">
-        <span>ME</span>
-      </button>
-    </div>
   </header>
 </template>
 
 <style scoped>
 .topbar {
-  position: sticky;
-  top: 0;
-  z-index: 20;
-  display: grid;
-  grid-template-columns: minmax(220px, 340px) 1fr auto;
+  position: relative;
+  display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 18px;
   height: 76px;
-  padding: 0 32px 0 24px;
+  padding: 0 28px;
   border-bottom: 1px solid var(--line);
   background: rgb(255 255 255 / 92%);
   backdrop-filter: blur(10px);
+}
+
+.logo-frame {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 auto;
+}
+
+.logo-frame::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 6px;
+  height: 6px;
+  background: var(--accent);
+}
+
+.corner {
+  position: absolute;
+  width: 10px;
+  height: 10px;
+  border: 1px solid var(--ink);
+}
+
+.tl {
+  top: 0;
+  left: 0;
+  border-right: 0;
+  border-bottom: 0;
+}
+
+.tr {
+  top: 0;
+  right: 0;
+  border-left: 0;
+  border-bottom: 0;
+}
+
+.bl {
+  bottom: 0;
+  left: 0;
+  border-right: 0;
+  border-top: 0;
+}
+
+.br {
+  right: 0;
+  bottom: 0;
+  border-left: 0;
+  border-top: 0;
 }
 
 .search {
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 100%;
-  height: 36px;
-  padding: 0 10px 0 12px;
+  width: 250px;
+  height: 34px;
+  padding: 0 12px;
   border: 1px solid var(--line);
   background: var(--soft);
   transition:
@@ -114,21 +155,12 @@ function onSearch(event: KeyboardEvent) {
   color: #9ca3af;
 }
 
-.search-key {
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  border: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 10px;
-  line-height: 1;
-}
-
 .nav {
+  position: absolute;
+  left: 50%;
   display: flex;
-  justify-content: center;
-  gap: 32px;
+  gap: 34px;
+  transform: translateX(-50%);
 }
 
 .nav-link {
@@ -148,64 +180,32 @@ function onSearch(event: KeyboardEvent) {
 .nav-link.is-active::after {
   content: '';
   position: absolute;
-  left: 0;
   right: 0;
   bottom: 0;
+  left: 0;
   height: 2px;
   background: var(--ink);
 }
 
-.tools {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.icon-btn {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border: 1px solid var(--line);
-  transition:
-    background 0.15s ease,
-    color 0.15s ease;
-}
-
-.icon-btn:hover {
-  background: var(--ink);
-  color: #fff;
-}
-
-.icon-btn svg {
-  width: 16px;
-  height: 16px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.4;
-  stroke-linecap: round;
-}
-
-.avatar {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border: 1px solid var(--ink);
-  background: var(--ink);
-  color: #fff;
-  font-family: var(--font-display);
-  font-size: 10px;
-  letter-spacing: 0.08em;
-}
-
 @media (max-width: 900px) {
   .topbar {
-    grid-template-columns: 1fr auto;
-    padding: 0 20px;
+    padding: 0 16px;
+  }
+
+  .search {
+    width: 180px;
   }
 
   .nav {
+    position: static;
+    margin-left: auto;
+    gap: 18px;
+    transform: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .search {
     display: none;
   }
 }
