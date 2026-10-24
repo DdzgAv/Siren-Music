@@ -17,6 +17,14 @@ export interface Track {
   meta?: Record<string, string | number | undefined>
 }
 
+export interface Artist {
+  id: string
+  name: string
+  avatar?: string
+  audioCount?: number
+  albumCount?: number
+}
+
 export interface SourceCapabilities {
   search: boolean
   stream: boolean
@@ -57,6 +65,9 @@ export interface MusicSource {
   getTrack(id: string): Promise<Track | undefined>
   getStream(track: Track): Promise<StreamHandle>
   search?(query: string): Promise<Track[]>
+  searchPage?(query: string, page?: number): Promise<{ tracks: Track[]; total: number }>
+  searchArtists?(query: string): Promise<Artist[]>
+  getArtistSongs?(artistId: string): Promise<Track[]>
   getLyrics?(track: Track): Promise<string | null>
   refresh?(): Promise<void>
   dispose?(): Promise<void>

@@ -1,4 +1,4 @@
-import type { MusicSource, StreamHandle, Track } from '@/core/source/types'
+import type { Artist, MusicSource, StreamHandle, Track } from '@/core/source/types'
 
 async function request<T>(path: string, params: Record<string, string> = {}): Promise<T> {
   const url = new URL(path, window.location.origin)
@@ -13,6 +13,18 @@ async function request<T>(path: string, params: Record<string, string> = {}): Pr
     throw new Error(data.message || `请求失败（${response.status}）`)
   }
   return data as T
+}
+
+async function fetchSearchPage(
+  query: string,
+  page = 1,
+): Promise<{ tracks: Track[]; total: number }> {
+  const data = await request<{ tracks: Track[]; total?: number }>('/api/search', {
+    q: query,
+    limit: '50',
+    page: String(page),
+  })
+  return { tracks: data.tracks, total: data.total ?? data.tracks.length }
 }
 
 /**
@@ -41,10 +53,23 @@ export const kugouSource: MusicSource = {
   },
 
   async search(query: string): Promise<Track[]> {
-    const data = await request<{ tracks: Track[] }>('/api/search', {
-      q: query,
-      limit: '30',
-    })
+    return (await fetchSearchPage(query, 1)).tracks
+  },
+
+  async searchPage(query: string, page = 1): Promise<{ tracks: Track[]; total: number }> {
+    return fetchSearchPage(query, page)
+  },
+
+  async searchArtists(query: string): Promise<Artist[]> {
+    const data = await request<{ artists: Artist[] }>('/api/search/artist', { q: query })
+    return data.artists
+  },
+
+  async getArtistSongs(artistId: string): Promise<Track[]> {
+    const data = await request<{ tracks: Track[] }>(
+      `/api/artist/${encodeURIComponent(artistId)}/songs`,
+      { limit: '50' },
+    )
     return data.tracks
   },
 

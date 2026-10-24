@@ -2,7 +2,7 @@
 
 状态：已完成
 里程碑：M7
-完成摘要：`server/index.mjs` BFF（health/search/url/lyric/QR 登录/登出，cookie 持久化）+ `sources/http` + 搜索结果页 + 扫码登录弹窗；取流默认 128k（320 自动回退），设备 cookie 不参与取流签名；在线歌词走酷狗两步接口；52 个单测。
+完成摘要：`server/index.mjs` BFF（health/search/url/lyric/QR 登录/登出，cookie 持久化）+ `sources/http` + 搜索结果页 + 扫码登录弹窗；取流默认 128k（320 自动回退），设备 cookie 不参与取流签名；在线歌词走酷狗两步接口；新增歌手搜索（圆圈选择）与歌曲分页；52 个单测。
 关联需求：FR-10.1 ~ FR-10.5、§6
 
 ## 背景

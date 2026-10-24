@@ -160,18 +160,85 @@ async function handle(req, res) {
 
   if (path === '/api/search' && req.method === 'GET') {
     const q = (url.searchParams.get('q') || '').trim()
-    const limit = url.searchParams.get('limit') || '30'
+    const limit = url.searchParams.get('limit') || '50'
+    const page = url.searchParams.get('page') || '1'
     if (!q) {
       send(res, 400, { message: '缺少搜索关键词' })
       return
     }
     try {
-      const { body } = await upstream('/search', { keywords: q, limit, page: 1 })
+      const { body } = await upstream('/search', {
+        keywords: q,
+        limit,
+        pagesize: limit,
+        page,
+      })
       const lists = body?.data?.lists ?? []
       const tracks = lists.map(normalizeTrack).filter(Boolean)
-      send(res, 200, { tracks })
+      send(res, 200, { tracks, total: Number(body?.data?.total) || tracks.length })
     } catch (error) {
       send(res, 502, { message: `搜索失败：${error?.message || '上游不可用'}` })
+    }
+    return
+  }
+
+  if (path === '/api/search/artist' && req.method === 'GET') {
+    const q = (url.searchParams.get('q') || '').trim()
+    if (!q) {
+      send(res, 400, { message: '缺少搜索关键词' })
+      return
+    }
+    try {
+      const { body } = await upstream('/search', {
+        type: 'author',
+        keywords: q,
+        pagesize: 12,
+        page: 1,
+      })
+      const lists = body?.data?.lists ?? []
+      const artists = lists.map((item) => ({
+        id: String(item.AuthorId),
+        name: item.AuthorName || '未知歌手',
+        avatar: item.Avatar || undefined,
+        audioCount: Number(item.AudioCount) || 0,
+        albumCount: Number(item.AlbumCount) || 0,
+      }))
+      send(res, 200, { artists })
+    } catch (error) {
+      send(res, 502, { message: `歌手搜索失败：${error?.message || '上游不可用'}` })
+    }
+    return
+  }
+
+  const artistSongsMatch = path.match(/^\/api\/artist\/([^/]+)\/songs$/)
+  if (artistSongsMatch && req.method === 'GET') {
+    const id = decodeURIComponent(artistSongsMatch[1] || '')
+    const page = url.searchParams.get('page') || '1'
+    const pagesize = url.searchParams.get('limit') || '50'
+    try {
+      const { body } = await upstream('/artist/audios', { id, page, pagesize })
+      const lists = Array.isArray(body?.data) ? body.data : []
+      const tracks = lists
+        .map((item) => {
+          const hash = item.hash || item.hash_128 || item.hash_320
+          if (!hash) return null
+          return {
+            id: hash,
+            sourceId: 'kugou',
+            nativeId: hash,
+            title: item.audio_name || item.songname || '未知歌曲',
+            artist: item.author_name || '未知艺术家',
+            album: item.album_name || '未知专辑',
+            duration: Number(item.timelength) / 1000 || 0,
+            format: item.extname || 'mp3',
+            coverUrl: undefined,
+            meta: { albumAudioId: item.album_audio_id ?? 0 },
+          }
+        })
+        .filter(Boolean)
+      send(res, 200, { tracks })
+    } catch (error) {
+      send(res, 502, { message: `歌手歌曲获取失败：${error?.message || '上游不可用'}` })
     }
     return
   }
