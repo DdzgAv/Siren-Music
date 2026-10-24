@@ -18,3 +18,32 @@ export async function pickMusicDirectory(): Promise<PickedDirectoryHandle | null
   if (!picker) return null
   return picker({ mode: 'read' })
 }
+
+/**
+ * 选择单个/多个音频文件（所有浏览器可用）。
+ * 返回空数组表示用户取消。
+ */
+export function pickAudioFiles(): Promise<File[]> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.multiple = true
+    input.accept = '.wav,.mp3,.flac,audio/*'
+
+    input.style.display = 'none'
+    document.body.append(input)
+
+    const cleanup = () => input.remove()
+
+    input.addEventListener('change', () => {
+      resolve(Array.from(input.files ?? []))
+      cleanup()
+    })
+    input.addEventListener('cancel', () => {
+      resolve([])
+      cleanup()
+    })
+
+    input.click()
+  })
+}

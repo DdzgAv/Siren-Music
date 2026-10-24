@@ -3,8 +3,8 @@ import { computed, ref } from 'vue'
 import { useLibraryStore } from '@/stores/library'
 import { usePlayerStore } from '@/stores/player'
 import { usePlaylistStore } from '@/stores/playlist'
-import { isDirectoryPickerSupported, pickMusicDirectory } from '@/adapters/fs'
-import { scanLocalDirectory } from '@/sources/local/scanner'
+import { isDirectoryPickerSupported, pickAudioFiles, pickMusicDirectory } from '@/adapters/fs'
+import { scanFiles, scanLocalDirectory } from '@/sources/local/scanner'
 import { useNotice } from '@/composables/useNotice'
 import { formatDuration, formatFileSize } from '@/utils/format'
 
@@ -51,12 +51,35 @@ async function chooseFolder() {
       onProgress: (progress) => library.updateScan(progress),
     })
 
+    const total = library.progress.total
     library.setTracks(tracks)
-    notify(tracks.length ? `已导入 ${tracks.length} 首歌曲` : '这个文件夹里没有可播放的音频')
+    const skipped = Math.max(total - tracks.length, 0)
+    notify(
+      tracks.length
+        ? `已导入 ${tracks.length} 首歌曲${skipped > 0 ? `，跳过 ${skipped} 个文件` : ''}`
+        : '这个文件夹里没有可播放的音频',
+    )
   } catch (error) {
     library.setStatus('idle')
     if (error instanceof DOMException && error.name === 'AbortError') return
     notify('扫描失败，请重试')
+  }
+}
+
+async function chooseFiles() {
+  if (scanning.value) return
+
+  const files = await pickAudioFiles()
+  if (files.length === 0) return
+
+  library.beginScan()
+  try {
+    const tracks = await scanFiles(files)
+    library.setTracks(tracks)
+    notify(tracks.length ? `已导入 ${tracks.length} 首歌曲` : '选中的文件里没有支持的音频')
+  } catch {
+    library.setStatus('idle')
+    notify('解析文件失败，请重试')
   }
 }
 
@@ -168,9 +191,14 @@ function play(index: number) {
           <h1 class="page-title">全部歌曲</h1>
           <p class="page-desc">本地音乐优先。文件只在本机读取，不上传。</p>
         </div>
-        <button class="btn" type="button" :disabled="scanning" @click="chooseFolder">
-          {{ scanning ? '扫描中…' : '导入文件夹' }}
-        </button>
+        <div class="head-actions">
+          <button class="btn btn--ghost" type="button" :disabled="scanning" @click="chooseFiles">
+            选择文件
+          </button>
+          <button class="btn" type="button" :disabled="scanning" @click="chooseFolder">
+            {{ scanning ? '扫描中…' : '导入文件夹' }}
+          </button>
+        </div>
       </header>
 
       <div class="stats">
@@ -463,6 +491,12 @@ function play(index: number) {
   justify-content: space-between;
   gap: 24px;
   padding-top: 24px;
+}
+
+.head-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .list-head {
