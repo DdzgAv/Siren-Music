@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import type { Track } from '@/core/source/types'
 import { AudioEngine } from '@/adapters/audio'
-import { localSource } from '@/sources/local'
+import { getSource } from '@/core/source/registry'
 import { transition, type PlayerStatus } from '@/core/player/machine'
 import {
   buildOrder,
@@ -119,7 +119,9 @@ export const usePlayerStore = defineStore('player', {
       }, LOAD_TIMEOUT_MS)
 
       try {
-        const stream = await localSource.getStream(track)
+        const source = getSource(track.sourceId)
+        if (!source) throw new Error(`未注册的音源：${track.sourceId}`)
+        const stream = await source.getStream(track)
         revokeCurrent?.()
         revokeCurrent = stream.revoke ?? null
 
@@ -302,6 +304,15 @@ export const usePlayerStore = defineStore('player', {
 
     handlePlaybackError(message: string) {
       if (this.status === 'error') return
+
+      // 登录/风控类错误：整批歌都会失败，跳过没有意义
+      if (/登录|验证|风控/.test(message)) {
+        this.clearLoadTimer()
+        this.status = transition(this.status, 'ERROR')
+        engine?.pause()
+        useNotice().notify(message)
+        return
+      }
 
       this.clearLoadTimer()
       this.failures += 1

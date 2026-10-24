@@ -1,7 +1,8 @@
 # 任务：在线音源（BFF + Provider + HttpSource）
 
-状态：待开始
+状态：已完成
 里程碑：M7
+完成摘要：`server/index.mjs` BFF（health/search/url/QR 登录/登出）+ `sources/http` + 搜索结果页 + 扫码登录弹窗；52 个单测。
 关联需求：FR-10.1 ~ FR-10.5、§6
 
 ## 背景

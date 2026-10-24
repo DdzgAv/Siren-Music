@@ -13,7 +13,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "eslint .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "server": "node --env-file-if-exists=server/.env server/index.mjs"
   },
   "dependencies": {
     "music-metadata": "^12.2.3",

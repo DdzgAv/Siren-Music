@@ -1,9 +1,8 @@
 <script setup lang="ts">
-import { RouterLink, useRoute } from 'vue-router'
-import { useNotice } from '@/composables/useNotice'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 
 const route = useRoute()
-const { notify } = useNotice()
+const router = useRouter()
 
 const nav = [
   { to: '/library', label: '曲库' },
@@ -14,7 +13,8 @@ const nav = [
 function onSearch(event: KeyboardEvent) {
   const input = event.target as HTMLInputElement
   const value = input.value.trim()
-  if (value) notify(`搜索「${value}」将在 M2 接入`)
+  if (!value) return
+  void router.push({ path: '/search', query: { q: value } })
 }
 </script>
 

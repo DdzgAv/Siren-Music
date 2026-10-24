@@ -2,7 +2,7 @@
 
 基于 Web 的音乐播放器，毕业设计项目。本地文件夹为主音源，在线音源通过自建网关接入，支持视频时间轴同步。
 
-**当前状态：M5 歌词**（本地曲库、播放、歌单收藏、全屏歌词；视频/在线源在后续里程碑）。
+**当前状态：M5 歌词 + M7 在线音源**（本地曲库、播放、歌单收藏、全屏歌词、在线搜索/登录；视频在后续里程碑）。
 
 ## 快速开始
 
@@ -25,6 +25,27 @@ pnpm dev        # http://localhost:8080
 | `pnpm test` | Vitest 单测 |
 | `pnpm lint` | ESLint |
 | `pnpm format` | Prettier |
+| `pnpm server` | 启动 BFF（:8787，在线音源用） |
+
+## 在线音源（可选）
+
+在线搜索需要两个本地服务：
+
+```bash
+# 1) 酷狗 API（单独 clone https://github.com/MakcRe/KuGouMusicApi，默认 3000 端口）
+cd KuGouMusicApi && npm run dev
+
+# 2) BFF（本项目，8787）
+pnpm server
+
+# 3) 前端
+pnpm dev
+```
+
+- 顶部 SEARCH 输入关键词回车 → 在线结果页
+- 未登录只能搜索；播放需要点「登录酷狗」扫码（酷狗风控）
+- 登录态只保存在 BFF 内存，刷新页面/重启 BFF 会失效
+- 不想启用在线源：`VITE_ENABLE_ONLINE=false pnpm dev`
 
 ## 目录
 
@@ -67,5 +88,5 @@ docs/            需求、架构、任务卡
 | M3 | 播放器：状态机、队列、进度 | ✅ |
 | M5 | 歌词 | ✅ |
 | M6 | 视频时间轴同步 | ⬜ |
-| M7 | 在线音源（BFF） | ⬜ |
+| M7 | 在线音源（BFF） | ✅ |
 | M8 | 测试与部署 | ⬜ |

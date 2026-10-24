@@ -22,6 +22,11 @@ const router = createRouter({
       meta: { label: 'ARTISTS', title: '艺术家' },
     },
     {
+      path: '/search',
+      name: 'search',
+      component: () => import('@/views/SearchView.vue'),
+    },
+    {
       path: '/settings',
       name: 'settings',
       component: () => import('@/views/SettingsView.vue'),

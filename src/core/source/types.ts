@@ -13,6 +13,8 @@ export interface Track {
   format: AudioFormat
   coverUrl?: string
   fileSize?: number
+  /** 音源私有字段（如酷狗的 albumAudioId），不参与展示 */
+  meta?: Record<string, string | number | undefined>
 }
 
 export interface SourceCapabilities {

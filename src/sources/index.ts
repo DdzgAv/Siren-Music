@@ -1,5 +1,6 @@
 import { hasSource, registerSource } from '@/core/source/registry'
 import { localSource } from './local'
+import { kugouSource } from './http'
 
 /**
  * 注册内置音源。
@@ -8,5 +9,8 @@ import { localSource } from './local'
 export function registerBuiltinSources(): void {
   if (!hasSource(localSource.id)) {
     registerSource(localSource)
+  }
+  if (!hasSource(kugouSource.id) && import.meta.env.VITE_ENABLE_ONLINE !== 'false') {
+    registerSource(kugouSource)
   }
 }

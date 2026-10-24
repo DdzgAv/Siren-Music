@@ -30,7 +30,8 @@ defineEmits<{
         <span class="names">
           <span class="name">{{ track.title }}</span>
           <span class="sub">
-            {{ track.format.toUpperCase() }} · {{ formatFileSize(track.fileSize) }}
+            {{ track.format.toUpperCase() }}
+            <template v-if="track.fileSize"> · {{ formatFileSize(track.fileSize) }}</template>
           </span>
         </span>
       </span>

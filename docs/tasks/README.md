@@ -48,4 +48,4 @@
 | [M4-01 歌单与收藏](M4-01-playlists.md) | M4 | 已完成 |
 | [M5-01 歌词](M5-01-lyrics.md) | M5 | 已完成 |
 | [M6-01 视频时间轴同步](M6-01-video-sync.md) | M6 | 待开始 |
-| [M7-01 在线音源 BFF](M7-01-http-source.md) | M7 | 待开始 |
+| [M7-01 在线音源 BFF](M7-01-http-source.md) | M7 | 已完成 |
