@@ -1,6 +1,6 @@
 # 架构说明
 
-> 状态：M1 骨架（2026-10-24）。后续里程碑完成后同步更新。
+> 状态：M2 本地曲库（2026-10-24）。后续里程碑完成后同步更新。
 
 ## 1. 总览
 
@@ -67,19 +67,20 @@
 | 本地优先 | 在线接口受风控/版权影响，答辩演示必须可控 |
 | 目录句柄存 IndexedDB | 浏览器唯一可行的持久化方式；刷新后需重新授权 |
 
-## 6. M1 已实现 / 未实现
+## 6. 已实现 / 未实现
 
 已实现：
 
 - Vite + Vue 3 + TS + Pinia + Vue Router（history）
 - 顶部导航、底部播放条、空状态、设置页
-- `MusicSource` 接口、注册表、`localSource` 占位
+- `MusicSource` 接口、注册表、`localSource`
 - 目录选择适配器（`showDirectoryPicker`，带能力检测）
-- Vitest 单测（format、registry）、ESLint、Prettier、构建
+- **M2：递归扫描、并发解析、元数据/封面、列表展示、扫描进度**
+- Vitest 单测（format、registry、scanner 合成 WAV）、ESLint、Prettier、构建
 
 未实现（按里程碑）：
 
-- M2：扫描、元数据、封面、增量索引、列表
+- M2 剩余：增量索引、IndexedDB 持久化、虚拟列表
 - M3：真实播放、队列、进度、快捷键
 - M5：LRC 解析与歌词页
 - M6：视频导入与时间轴同步

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatDuration } from '@/utils/format'
+import { formatDuration, formatFileSize } from '@/utils/format'
 
 describe('formatDuration', () => {
   it('formats seconds under a minute', () => {
@@ -19,5 +19,11 @@ describe('formatDuration', () => {
   it('guards invalid input', () => {
     expect(formatDuration(Number.NaN)).toBe('0:00')
     expect(formatDuration(-3)).toBe('0:00')
+  })
+
+  it('formats file sizes in MB', () => {
+    expect(formatFileSize(undefined)).toBe('—')
+    expect(formatFileSize(0)).toBe('—')
+    expect(formatFileSize(5 * 1024 * 1024)).toBe('5.0 MB')
   })
 })

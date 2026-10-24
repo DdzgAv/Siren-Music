@@ -15,3 +15,13 @@ export function formatDuration(seconds: number): string {
   }
   return `${minutes}:${ss}`
 }
+
+/**
+ * 文件大小格式化（MB，保留一位小数）。
+ */
+export function formatFileSize(bytes?: number): string {
+  if (!bytes || bytes <= 0) return '—'
+  const mb = bytes / 1024 / 1024
+  if (mb < 0.1) return '<0.1 MB'
+  return `${mb.toFixed(1)} MB`
+}

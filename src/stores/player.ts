@@ -16,5 +16,8 @@ export const usePlayerStore = defineStore('player', {
     setVolume(value: number) {
       this.volume = Math.min(1, Math.max(0, value))
     },
+    setCurrent(track: Track) {
+      this.current = track
+    },
   },
 })
