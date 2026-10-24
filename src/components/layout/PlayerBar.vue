@@ -2,21 +2,27 @@
 import { computed } from 'vue'
 import { usePlayerStore } from '@/stores/player'
 import { useNotice } from '@/composables/useNotice'
+import { formatDuration } from '@/utils/format'
 
 const player = usePlayerStore()
 const { notify } = useNotice()
 
 const title = computed(() => player.current?.title ?? '未在播放')
 const artist = computed(() => player.current?.artist ?? '选择一首歌开始')
-
+const cover = computed(() => player.current?.coverUrl)
+const seekPercent = computed(() =>
+  player.duration > 0 ? Math.min((player.progress / player.duration) * 100, 100) : 0,
+)
+const seekStyle = computed(() => ({
+  background: `linear-gradient(to right, var(--ink) ${seekPercent.value}%, var(--line) ${seekPercent.value}%)`,
+}))
 const volume = computed({
   get: () => Math.round(player.volume * 100),
   set: (value: number) => player.setVolume(value / 100),
 })
 
-function toggle() {
-  player.toggle()
-  notify('播放器内核将在 M3 接入，这里先做交互占位')
+function onSeek(event: Event) {
+  player.seek(Number((event.target as HTMLInputElement).value))
 }
 </script>
 
@@ -24,7 +30,8 @@ function toggle() {
   <footer class="player-bar">
     <div class="now-playing">
       <div class="cover" aria-hidden="true">
-        <span>NO COVER</span>
+        <img v-if="cover" :src="cover" alt="" />
+        <span v-else>NO COVER</span>
       </div>
       <div class="meta">
         <p class="title">{{ title }}</p>
@@ -34,20 +41,24 @@ function toggle() {
 
     <div class="transport">
       <div class="buttons">
-        <button class="ctrl" aria-label="上一首" @click="notify('播放队列将在 M3 接入')">
+        <button class="ctrl" aria-label="上一首" @click="player.prev()">
           <svg viewBox="0 0 20 20" aria-hidden="true">
             <path d="M5 4v12M16 4 7.5 10 16 16z" />
           </svg>
         </button>
-        <button class="play" :aria-label="player.playing ? '暂停' : '播放'" @click="toggle">
-          <svg v-if="player.playing" viewBox="0 0 20 20" aria-hidden="true">
+        <button
+          class="play"
+          :aria-label="player.isPlaying ? '暂停' : '播放'"
+          @click="player.toggle()"
+        >
+          <svg v-if="player.isPlaying" viewBox="0 0 20 20" aria-hidden="true">
             <path d="M6 4h3v12H6zM11 4h3v12h-3z" />
           </svg>
           <svg v-else viewBox="0 0 20 20" aria-hidden="true">
             <path d="M6 4l10 6-10 6z" />
           </svg>
         </button>
-        <button class="ctrl" aria-label="下一首" @click="notify('播放队列将在 M3 接入')">
+        <button class="ctrl" aria-label="下一首" @click="player.next()">
           <svg viewBox="0 0 20 20" aria-hidden="true">
             <path d="M15 4v12M4 4l8.5 6L4 16z" />
           </svg>
@@ -55,20 +66,37 @@ function toggle() {
       </div>
 
       <div class="progress">
-        <span class="time">0:00</span>
-        <div class="rail"><div class="fill"></div></div>
-        <span class="time">0:00</span>
+        <span class="time">{{ formatDuration(player.progress) }}</span>
+        <input
+          class="seek"
+          type="range"
+          min="0"
+          :max="player.duration || 0"
+          step="0.1"
+          :value="player.progress"
+          :disabled="!player.duration"
+          :style="seekStyle"
+          aria-label="播放进度"
+          @input="onSeek"
+        />
+        <span class="time">{{ formatDuration(player.duration) }}</span>
       </div>
     </div>
 
     <div class="extras">
-      <button class="ctrl" aria-label="收藏" @click="notify('收藏将在 M2 接入')">
+      <button class="ctrl" aria-label="收藏" @click="notify('收藏将在后续接入')">
         <svg viewBox="0 0 20 20" aria-hidden="true">
           <path d="M10 16s-6-3.8-6-8a3.2 3.2 0 0 1 6-1.6A3.2 3.2 0 0 1 16 8c0 4.2-6 8-6 8Z" />
         </svg>
       </button>
 
-      <button class="ctrl" aria-label="播放模式" @click="notify('播放模式：顺序播放')">
+      <button
+        class="ctrl"
+        :class="{ 'is-on': player.mode !== 'sequential' }"
+        :title="player.modeLabel"
+        :aria-label="`播放模式：${player.modeLabel}`"
+        @click="player.cycleMode()"
+      >
         <svg viewBox="0 0 20 20" aria-hidden="true">
           <path d="M4 7h11l-2.5-2.5M16 13H5l2.5 2.5" />
         </svg>
@@ -81,7 +109,12 @@ function toggle() {
         <input v-model.number="volume" type="range" min="0" max="100" aria-label="音量" />
       </label>
 
-      <button class="ctrl" aria-label="播放队列" @click="notify('队列面板将在 M3 接入')">
+      <button
+        class="ctrl"
+        :class="{ 'is-on': player.queueOpen }"
+        aria-label="播放队列"
+        @click="player.toggleQueue()"
+      >
         <svg viewBox="0 0 20 20" aria-hidden="true">
           <path d="M4 6h12M4 10h12M4 14h7" />
         </svg>
@@ -125,6 +158,13 @@ function toggle() {
   flex: 0 0 auto;
   border: 1px solid var(--line);
   background: var(--soft);
+  overflow: hidden;
+}
+
+.cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .cover span {
@@ -178,7 +218,8 @@ function toggle() {
   transition: color 0.15s ease;
 }
 
-.ctrl:hover {
+.ctrl:hover,
+.ctrl.is-on {
   color: var(--ink);
 }
 
@@ -230,18 +271,25 @@ function toggle() {
   color: var(--muted);
 }
 
-.rail {
-  position: relative;
+.seek {
   flex: 1;
   height: 2px;
+  appearance: none;
   background: var(--line);
+  cursor: pointer;
 }
 
-.fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 0;
+.seek:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.seek::-webkit-slider-thumb {
+  width: 8px;
+  height: 8px;
+  appearance: none;
   background: var(--ink);
+  border-radius: 0;
 }
 
 .extras {

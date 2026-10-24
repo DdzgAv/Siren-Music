@@ -7,7 +7,6 @@ import { isDirectoryPickerSupported, pickMusicDirectory } from '@/adapters/fs'
 import { scanLocalDirectory } from '@/sources/local/scanner'
 import { useNotice } from '@/composables/useNotice'
 import { formatDuration, formatFileSize } from '@/utils/format'
-import type { Track } from '@/core/source/types'
 
 type TabId = 'playlists' | 'favorites' | 'local'
 type SubTabId = 'created' | 'saved'
@@ -61,9 +60,8 @@ async function chooseFolder() {
   }
 }
 
-function play(track: Track) {
-  player.setCurrent(track)
-  notify(`已选中「${track.title}」，播放将在 M3 接入`)
+function play(index: number) {
+  void player.playQueue(library.tracks, index)
 }
 </script>
 
@@ -215,7 +213,7 @@ function play(track: Track) {
           :key="track.id"
           class="row"
           type="button"
-          @click="play(track)"
+          @click="play(index)"
         >
           <span class="idx">{{ index + 1 }}</span>
           <span class="song">

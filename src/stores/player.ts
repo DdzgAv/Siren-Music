@@ -1,23 +1,287 @@
 import { defineStore } from 'pinia'
 import type { Track } from '@/core/source/types'
+import { AudioEngine } from '@/adapters/audio'
+import { localSource } from '@/sources/local'
+import { transition, type PlayerStatus } from '@/core/player/machine'
+import {
+  buildOrder,
+  cycleMode as nextMode,
+  MODE_LABELS,
+  nextCursor,
+  prevCursor,
+  type PlayMode,
+} from '@/core/player/queue'
+import { useNotice } from '@/composables/useNotice'
+
+let engine: AudioEngine | null = null
+let revokeCurrent: (() => void) | null = null
+let loadTimer: ReturnType<typeof setTimeout> | null = null
+
+const LOAD_TIMEOUT_MS = 10_000
+const MAX_FAILURES = 3
 
 export const usePlayerStore = defineStore('player', {
   state: () => ({
-    playing: false,
-    volume: 0.8,
-    progress: 0,
+    status: 'idle' as PlayerStatus,
+    queue: [] as Track[],
+    order: [] as number[],
+    cursor: 0,
     current: null as Track | null,
+    progress: 0,
+    duration: 0,
+    volume: 0.8,
+    mode: 'sequential' as PlayMode,
+    queueOpen: false,
+    failures: 0,
   }),
 
+  getters: {
+    index: (state) => state.order[state.cursor] ?? -1,
+    isPlaying: (state) => state.status === 'playing',
+    modeLabel: (state) => MODE_LABELS[state.mode],
+    hasQueue: (state) => state.queue.length > 0,
+  },
+
   actions: {
-    toggle() {
-      this.playing = !this.playing
+    ensureEngine(): AudioEngine {
+      if (engine) return engine
+      engine = new AudioEngine()
+      engine.on({
+        loaded: (duration) => {
+          this.duration = duration
+          this.clearLoadTimer()
+        },
+        time: (current, duration) => {
+          this.progress = current
+          if (duration > 0) this.duration = duration
+        },
+        ended: () => this.handleEnded(),
+        error: () => this.handlePlaybackError('音频加载失败'),
+        playing: () => {
+          this.status = transition(this.status, 'PLAY')
+          this.failures = 0
+          this.clearLoadTimer()
+        },
+        paused: () => {
+          if (this.status === 'playing') this.status = transition(this.status, 'PAUSE')
+        },
+      })
+      engine.setVolume(this.volume)
+      return engine
     },
+
+    clearLoadTimer() {
+      if (loadTimer) {
+        clearTimeout(loadTimer)
+        loadTimer = null
+      }
+    },
+
+    async playQueue(tracks: Track[], startIndex = 0) {
+      if (tracks.length === 0) return
+      this.queue = [...tracks]
+      this.failures = 0
+      const index = Math.min(Math.max(startIndex, 0), tracks.length - 1)
+      this.order = buildOrder(tracks.length, this.mode, index)
+      this.cursor = Math.max(this.order.indexOf(index), 0)
+      await this.loadCurrent(true)
+    },
+
+    async playAt(queueIndex: number) {
+      const cursor = this.order.indexOf(queueIndex)
+      if (cursor === -1) return
+      this.cursor = cursor
+      await this.loadCurrent(true)
+    },
+
+    async loadCurrent(autoplay = true) {
+      const track = this.queue[this.index]
+      if (!track) {
+        this.stop()
+        return
+      }
+
+      this.current = track
+      this.status = transition(this.status, 'LOAD')
+      this.progress = 0
+      this.duration = 0
+      this.clearLoadTimer()
+
+      loadTimer = setTimeout(() => {
+        if (this.status === 'loading') this.handlePlaybackError('加载超时')
+      }, LOAD_TIMEOUT_MS)
+
+      try {
+        const stream = await localSource.getStream(track)
+        revokeCurrent?.()
+        revokeCurrent = stream.revoke ?? null
+
+        const audio = this.ensureEngine()
+        audio.load(stream.url)
+        audio.setVolume(this.volume)
+
+        if (autoplay) {
+          try {
+            await audio.play()
+          } catch (error) {
+            if (error instanceof DOMException && error.name === 'NotAllowedError') {
+              this.status = 'paused'
+              useNotice().notify('浏览器拦截了自动播放，点一下播放键继续')
+            } else {
+              throw error
+            }
+          }
+        }
+      } catch (error) {
+        this.handlePlaybackError(error instanceof Error ? error.message : '无法读取音频文件')
+      }
+    },
+
+    async toggle() {
+      if (this.status === 'playing') {
+        this.ensureEngine().pause()
+        return
+      }
+
+      if (this.current && this.status !== 'error' && this.status !== 'ended') {
+        try {
+          await this.ensureEngine().play()
+          return
+        } catch {
+          // 落到下面的重新加载
+        }
+      }
+
+      if (this.queue.length > 0) {
+        await this.loadCurrent(true)
+      }
+    },
+
+    async next(manual = true) {
+      if (this.queue.length === 0) return
+      const mode = manual && this.mode === 'repeat-one' ? 'repeat-all' : this.mode
+      const cursor = nextCursor(this.cursor, this.order.length, mode)
+
+      if (cursor === -1) {
+        this.status = 'ended'
+        this.progress = this.duration
+        this.ensureEngine().pause()
+        return
+      }
+
+      this.cursor = cursor
+      await this.loadCurrent(true)
+    },
+
+    async prev() {
+      if (this.queue.length === 0) return
+
+      if (this.progress > 3) {
+        this.seek(0)
+        return
+      }
+
+      const mode = this.mode === 'repeat-one' ? 'repeat-all' : this.mode
+      const cursor = prevCursor(this.cursor, this.order.length, mode)
+      if (cursor === -1) return
+
+      this.cursor = cursor
+      await this.loadCurrent(true)
+    },
+
+    seek(seconds: number) {
+      if (this.status === 'idle') return
+      this.ensureEngine().seek(seconds)
+      this.progress = seconds
+    },
+
     setVolume(value: number) {
       this.volume = Math.min(1, Math.max(0, value))
+      engine?.setVolume(this.volume)
     },
-    setCurrent(track: Track) {
-      this.current = track
+
+    setMode(mode: PlayMode) {
+      this.mode = mode
+      this.rebuildOrder()
+    },
+
+    cycleMode() {
+      this.setMode(nextMode(this.mode))
+    },
+
+    rebuildOrder() {
+      const index = this.index
+      this.order = buildOrder(this.queue.length, this.mode, index)
+      this.cursor = Math.max(this.order.indexOf(index), 0)
+    },
+
+    async removeAt(queueIndex: number) {
+      const removedCurrent = queueIndex === this.index
+      this.queue = this.queue.filter((_, index) => index !== queueIndex)
+
+      if (this.queue.length === 0) {
+        this.stop()
+        return
+      }
+
+      const currentId = this.current?.id
+      const nextIndex = currentId ? this.queue.findIndex((track) => track.id === currentId) : -1
+
+      if (removedCurrent || nextIndex === -1) {
+        const start = Math.min(queueIndex, this.queue.length - 1)
+        this.order = buildOrder(this.queue.length, this.mode, start)
+        this.cursor = Math.max(this.order.indexOf(start), 0)
+        await this.loadCurrent(true)
+        return
+      }
+
+      this.order = buildOrder(this.queue.length, this.mode, nextIndex)
+      this.cursor = Math.max(this.order.indexOf(nextIndex), 0)
+    },
+
+    toggleQueue() {
+      this.queueOpen = !this.queueOpen
+    },
+
+    handleEnded() {
+      if (this.mode === 'repeat-one') {
+        const audio = this.ensureEngine()
+        audio.seek(0)
+        void audio.play()
+        return
+      }
+      void this.next(false)
+    },
+
+    handlePlaybackError(message: string) {
+      if (this.status === 'error') return
+
+      this.clearLoadTimer()
+      this.failures += 1
+      this.status = transition(this.status, 'ERROR')
+      engine?.pause()
+
+      if (this.failures >= MAX_FAILURES) {
+        useNotice().notify('连续播放失败，已暂停')
+        return
+      }
+
+      useNotice().notify(message || '播放失败，跳到下一首')
+      void this.next(true)
+    },
+
+    stop() {
+      this.clearLoadTimer()
+      engine?.pause()
+      revokeCurrent?.()
+      revokeCurrent = null
+      this.status = 'idle'
+      this.current = null
+      this.queue = []
+      this.order = []
+      this.cursor = 0
+      this.progress = 0
+      this.duration = 0
     },
   },
 })

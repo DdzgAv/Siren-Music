@@ -2,6 +2,7 @@ import type { Track } from '@/core/source/types'
 import type { PickedDirectoryHandle, PickedFileHandle } from '@/types/fs'
 import { parseTrackMetadata } from '@/services/metadata'
 import { buildTrackId, getExtension, isSupportedAudio, stripExtension } from './audio-file'
+import { clearFileIndex, rememberFile } from './file-index'
 
 const PARSE_CONCURRENCY = 4
 
@@ -51,6 +52,8 @@ export async function scanLocalDirectory(
   const { recursive = true, onProgress, signal } = options
   const files: FoundFile[] = []
 
+  clearFileIndex()
+
   await collectFiles(root, '', files, recursive, signal)
 
   const total = files.length
@@ -67,6 +70,7 @@ export async function scanLocalDirectory(
       if (!item) continue
 
       const file = await item.handle.getFile()
+      rememberFile(item.path, item.handle)
       const meta = await parseTrackMetadata(file)
 
       tracks[index] = {
