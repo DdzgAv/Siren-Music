@@ -146,7 +146,8 @@ function play(track: Track) {
           <span class="corner c-tr"></span>
           <span class="corner c-bl"></span>
           <span class="corner c-br"></span>
-          <span class="canvas-none">NONE</span>
+          <span class="diagonal"></span>
+          <span class="canvas-none"><span>NONE</span></span>
         </div>
       </div>
     </template>
@@ -157,7 +158,8 @@ function play(track: Track) {
         <span class="corner c-tr"></span>
         <span class="corner c-bl"></span>
         <span class="corner c-br"></span>
-        <span class="canvas-none">NONE</span>
+        <span class="diagonal"></span>
+        <span class="canvas-none"><span>NONE</span></span>
       </div>
     </template>
 
@@ -237,7 +239,8 @@ function play(track: Track) {
       <div v-else class="panel">
         <p class="panel-title">还没有音乐</p>
         <p class="panel-text">
-          选择一个文件夹，把里面的 WAV / MP3 / FLAC 加入曲库。曲库索引保存在本机，刷新后重新授权即可恢复。
+          选择一个文件夹，把里面的 WAV / MP3 / FLAC
+          加入曲库。曲库索引保存在本机，刷新后重新授权即可恢复。
         </p>
         <button class="btn" type="button" @click="chooseFolder">选择音乐文件夹</button>
         <p class="hint">支持 Chrome / Edge · 不上传文件</p>
@@ -293,7 +296,7 @@ function play(track: Track) {
 .subtabs {
   display: flex;
   gap: 18px;
-  padding: 12px 0 10px;
+  padding: 8px 0 6px;
 }
 
 .subtab {
@@ -430,14 +433,30 @@ function play(track: Track) {
   border-left: 0;
 }
 
+.diagonal {
+  position: absolute;
+  top: 50%;
+  left: 4%;
+  width: 92%;
+  height: 1px;
+  background: #cbd5e1;
+  transform: rotate(-30deg);
+}
+
 .canvas-none {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
+  pointer-events: none;
   font-family: var(--font-display);
   font-size: 12px;
   letter-spacing: 0.22em;
+}
+
+.canvas-none span {
+  padding: 0 16px;
+  background: var(--bg);
 }
 
 .local-head {

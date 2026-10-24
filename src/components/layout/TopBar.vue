@@ -122,20 +122,20 @@ function onSearch(event: KeyboardEvent) {
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 132px;
-  height: 32px;
-  padding: 0 10px;
+  width: 172px;
+  height: 26px;
+  padding: 0 8px;
   transition: width 0.2s ease;
 }
 
 .search:focus-within {
-  width: 250px;
+  width: 268px;
 }
 
 .sc {
   position: absolute;
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
   border: 1px solid var(--ink);
 }
 
@@ -168,8 +168,8 @@ function onSearch(event: KeyboardEvent) {
 }
 
 .search svg {
-  width: 15px;
-  height: 15px;
+  width: 13px;
+  height: 13px;
   flex: 0 0 auto;
   fill: none;
   stroke: var(--muted);
