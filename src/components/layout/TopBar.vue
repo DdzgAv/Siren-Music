@@ -61,7 +61,6 @@ function onSearch(event: KeyboardEvent) {
   gap: 18px;
   height: 76px;
   padding: 0 28px;
-  border-bottom: 1px solid var(--line);
   background: rgb(255 255 255 / 92%);
   backdrop-filter: blur(10px);
 }

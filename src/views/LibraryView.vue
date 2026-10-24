@@ -146,7 +146,6 @@ function play(track: Track) {
           <span class="corner c-tr"></span>
           <span class="corner c-bl"></span>
           <span class="corner c-br"></span>
-          <span class="diagonal"></span>
           <span class="canvas-none">NONE</span>
         </div>
       </div>
@@ -158,7 +157,6 @@ function play(track: Track) {
         <span class="corner c-tr"></span>
         <span class="corner c-bl"></span>
         <span class="corner c-br"></span>
-        <span class="diagonal"></span>
         <span class="canvas-none">NONE</span>
       </div>
     </template>
@@ -258,15 +256,14 @@ function play(track: Track) {
 .tabs {
   display: flex;
   align-items: center;
-  gap: 30px;
-  border-bottom: 1px solid var(--line);
+  gap: 26px;
 }
 
 .tab {
   position: relative;
-  padding: 4px 0 12px;
+  padding: 2px 0 6px;
   color: var(--muted);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   transition: color 0.12s ease;
 }
@@ -280,7 +277,7 @@ function play(track: Track) {
   content: '';
   position: absolute;
   right: 0;
-  bottom: -1px;
+  bottom: 0;
   left: 0;
   height: 2px;
   background: var(--ink);
@@ -431,16 +428,6 @@ function play(track: Track) {
   bottom: 0;
   border-top: 0;
   border-left: 0;
-}
-
-.diagonal {
-  position: absolute;
-  top: 50%;
-  left: 8%;
-  width: 84%;
-  height: 1px;
-  background: #cbd5e1;
-  transform: rotate(-26deg);
 }
 
 .canvas-none {
