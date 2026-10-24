@@ -35,6 +35,9 @@ async function collectFiles(
     const path = base ? `${base}/${entry.name}` : entry.name
     if (entry.kind === 'directory') {
       if (recursive) await collectFiles(entry, path, out, recursive, signal)
+    } else if (getExtension(entry.name) === 'lrc') {
+      // 同名歌词：记进文件索引，播放时按 `<歌曲名>.lrc` 查
+      rememberFile(path, entry)
     } else if (isSupportedAudio(entry.name)) {
       out.push({ handle: entry, path })
     }

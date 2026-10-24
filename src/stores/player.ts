@@ -12,10 +12,14 @@ import {
   type PlayMode,
 } from '@/core/player/queue'
 import { useNotice } from '@/composables/useNotice'
+import { parseLrc, type LyricLine } from '@/core/lyrics/parse'
+import { getFileHandle } from '@/sources/local/file-index'
 
 let engine: AudioEngine | null = null
 let revokeCurrent: (() => void) | null = null
 let loadTimer: ReturnType<typeof setTimeout> | null = null
+let seekTimer: ReturnType<typeof setTimeout> | null = null
+let lyricToken = 0
 
 const LOAD_TIMEOUT_MS = 10_000
 const MAX_FAILURES = 3
@@ -33,6 +37,9 @@ export const usePlayerStore = defineStore('player', {
     mode: 'sequential' as PlayMode,
     queueOpen: false,
     failures: 0,
+    lyrics: [] as LyricLine[],
+    lyricsOpen: false,
+    seeking: false,
   }),
 
   getters: {
@@ -119,6 +126,7 @@ export const usePlayerStore = defineStore('player', {
         const audio = this.ensureEngine()
         audio.load(stream.url)
         audio.setVolume(this.volume)
+        void this.loadLyrics(track)
 
         if (autoplay) {
           try {
@@ -193,6 +201,11 @@ export const usePlayerStore = defineStore('player', {
       if (this.status === 'idle') return
       this.ensureEngine().seek(seconds)
       this.progress = seconds
+      this.seeking = true
+      if (seekTimer) clearTimeout(seekTimer)
+      seekTimer = setTimeout(() => {
+        this.seeking = false
+      }, 600)
     },
 
     setVolume(value: number) {
@@ -243,6 +256,40 @@ export const usePlayerStore = defineStore('player', {
       this.queueOpen = !this.queueOpen
     },
 
+    toggleLyrics() {
+      this.lyricsOpen = !this.lyricsOpen
+    },
+
+    async loadLyrics(track: Track) {
+      const token = ++lyricToken
+      this.lyrics = []
+
+      const base = track.nativeId.replace(/\.[^./\\]+$/, '')
+      for (const path of [`${base}.lrc`, `${base}.LRC`]) {
+        const handle = getFileHandle(path)
+        if (!handle) continue
+        try {
+          const file = await handle.getFile()
+          const text = await file.text()
+          if (token !== lyricToken) return
+          this.lyrics = parseLrc(text)
+          return
+        } catch {
+          // 试下一个大小写
+        }
+      }
+    },
+
+    async importLyrics(file: File) {
+      const text = await file.text()
+      const lines = parseLrc(text)
+      this.lyrics = lines
+      this.lyricsOpen = true
+      useNotice().notify(
+        lines.length > 0 ? `已导入 ${lines.length} 行歌词` : '这个文件里没有可解析的歌词',
+      )
+    },
+
     handleEnded() {
       if (this.mode === 'repeat-one') {
         const audio = this.ensureEngine()
@@ -282,6 +329,8 @@ export const usePlayerStore = defineStore('player', {
       this.cursor = 0
       this.progress = 0
       this.duration = 0
+      this.lyrics = []
+      this.lyricsOpen = false
     },
   },
 })

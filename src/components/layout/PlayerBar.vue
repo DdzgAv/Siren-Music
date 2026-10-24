@@ -99,6 +99,15 @@ function toggleFavorite() {
 
     <div class="extras">
       <button
+        class="ctrl"
+        :class="{ 'is-on': player.lyricsOpen }"
+        aria-label="歌词"
+        @click="player.toggleLyrics()"
+      >
+        <span class="lyric-icon">词</span>
+      </button>
+
+      <button
         class="ctrl heart"
         :class="{ 'is-on': isFavorite }"
         :aria-label="isFavorite ? '取消收藏' : '收藏'"
@@ -247,6 +256,12 @@ function toggleFavorite() {
 
 .ctrl.heart.is-on {
   color: var(--accent);
+}
+
+.lyric-icon {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
 }
 
 .ctrl svg {
