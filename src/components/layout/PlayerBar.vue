@@ -62,6 +62,12 @@ function toggle() {
     </div>
 
     <div class="extras">
+      <button class="ctrl" aria-label="收藏" @click="notify('收藏将在 M2 接入')">
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M10 16s-6-3.8-6-8a3.2 3.2 0 0 1 6-1.6A3.2 3.2 0 0 1 16 8c0 4.2-6 8-6 8Z" />
+        </svg>
+      </button>
+
       <button class="ctrl" aria-label="播放模式" @click="notify('播放模式：顺序播放')">
         <svg viewBox="0 0 20 20" aria-hidden="true">
           <path d="M4 7h11l-2.5-2.5M16 13H5l2.5 2.5" />
@@ -87,32 +93,35 @@ function toggle() {
 <style scoped>
 .player-bar {
   position: fixed;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 20;
+  bottom: 20px;
+  left: 50%;
+  z-index: 30;
   display: grid;
-  grid-template-columns: 1fr minmax(320px, 1.4fr) 1fr;
+  grid-template-columns: minmax(180px, 1fr) minmax(300px, 1.5fr) auto;
   align-items: center;
-  gap: 32px;
-  height: 84px;
-  padding: 0 32px;
-  border-top: 1px solid var(--line);
-  background: var(--bg);
+  gap: 24px;
+  width: min(920px, calc(100vw - 48px));
+  height: 76px;
+  padding: 0 20px;
+  border: 1px solid var(--line);
+  background: rgb(255 255 255 / 96%);
+  box-shadow: 0 12px 32px rgb(17 24 39 / 10%);
+  transform: translateX(-50%);
+  backdrop-filter: blur(10px);
 }
 
 .now-playing {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   min-width: 0;
 }
 
 .cover {
   display: grid;
   place-items: center;
-  width: 52px;
-  height: 52px;
+  width: 44px;
+  height: 44px;
   flex: 0 0 auto;
   border: 1px solid var(--line);
   background: var(--soft);
@@ -120,7 +129,7 @@ function toggle() {
 
 .cover span {
   font-family: var(--font-display);
-  font-size: 8px;
+  font-size: 7px;
   letter-spacing: 0.12em;
   color: #9ca3af;
 }
@@ -132,16 +141,16 @@ function toggle() {
 .title {
   margin: 0;
   overflow: hidden;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
 .artist {
-  margin: 2px 0 0;
+  margin: 1px 0 0;
   overflow: hidden;
-  font-size: 12px;
+  font-size: 11px;
   color: var(--muted);
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -151,20 +160,20 @@ function toggle() {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: 4px;
 }
 
 .buttons {
   display: flex;
   align-items: center;
-  gap: 18px;
+  gap: 16px;
 }
 
 .ctrl {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   color: var(--steel);
   transition: color 0.15s ease;
 }
@@ -174,8 +183,8 @@ function toggle() {
 }
 
 .ctrl svg {
-  width: 17px;
-  height: 17px;
+  width: 16px;
+  height: 16px;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.5;
@@ -186,8 +195,8 @@ function toggle() {
 .play {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 34px;
+  height: 34px;
   border: 1px solid var(--ink);
   background: var(--ink);
   color: #fff;
@@ -202,8 +211,8 @@ function toggle() {
 }
 
 .play svg {
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   fill: currentColor;
   stroke: none;
 }
@@ -211,13 +220,13 @@ function toggle() {
 .progress {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
 }
 
 .time {
   font-family: var(--font-display);
-  font-size: 10px;
+  font-size: 9px;
   color: var(--muted);
 }
 
@@ -238,19 +247,18 @@ function toggle() {
 .extras {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 14px;
+  gap: 10px;
 }
 
 .volume {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .volume svg {
-  width: 15px;
-  height: 15px;
+  width: 14px;
+  height: 14px;
   fill: none;
   stroke: var(--steel);
   stroke-width: 1.4;
@@ -258,15 +266,27 @@ function toggle() {
 }
 
 .volume input {
-  width: 84px;
-  accent-color: var(--ink);
+  width: 68px;
+  height: 2px;
+  appearance: none;
+  background: var(--line);
+}
+
+.volume input::-webkit-slider-thumb {
+  width: 8px;
+  height: 8px;
+  appearance: none;
+  background: var(--ink);
+  border-radius: 0;
 }
 
 @media (max-width: 900px) {
   .player-bar {
     grid-template-columns: 1fr auto;
-    gap: 16px;
-    padding: 0 20px;
+    gap: 12px;
+    bottom: 12px;
+    width: calc(100vw - 24px);
+    padding: 0 14px;
   }
 
   .transport {

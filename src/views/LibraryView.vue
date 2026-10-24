@@ -27,9 +27,14 @@ async function chooseFolder() {
 
 <template>
   <section>
-    <p class="page-label">LIBRARY / 本地曲库</p>
-    <h1 class="page-title">曲库</h1>
-    <p class="page-desc">本地音乐优先。文件只在本机读取，不上传。</p>
+    <header class="head">
+      <div>
+        <p class="page-label">LIBRARY / 本地曲库</p>
+        <h1 class="page-title">全部歌曲</h1>
+        <p class="page-desc">本地音乐优先。文件只在本机读取，不上传。</p>
+      </div>
+      <button class="btn" type="button" @click="chooseFolder">导入文件夹</button>
+    </header>
 
     <div class="stats">
       <div>
@@ -46,14 +51,62 @@ async function chooseFolder() {
       </div>
     </div>
 
+    <div class="list-head" aria-hidden="true">
+      <span>#</span>
+      <span>标题</span>
+      <span>艺术家</span>
+      <span>专辑</span>
+      <span>时长</span>
+    </div>
+
     <div class="panel">
       <p class="panel-title">还没有音乐</p>
       <p class="panel-text">
-        选择一个文件夹，把里面的 WAV / MP3 / FLAC
-        加入曲库。曲库索引保存在本机，刷新后重新授权即可恢复。
+        选择一个文件夹，把里面的 WAV / MP3 / FLAC 加入曲库。曲库索引保存在本机，刷新后重新授权即可恢复。
       </p>
       <button class="btn" type="button" @click="chooseFolder">选择音乐文件夹</button>
       <p class="hint">支持 Chrome / Edge · 不上传文件 · 当前为 M1 骨架</p>
     </div>
   </section>
 </template>
+
+<style scoped>
+.head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.list-head {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 2.2fr) minmax(0, 1.2fr) minmax(0, 1.2fr) 60px;
+  gap: 16px;
+  padding: 0 12px 8px;
+  border-bottom: 1px solid var(--line);
+  font-family: var(--font-display);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.list-head span:last-child {
+  text-align: right;
+}
+
+@media (max-width: 900px) {
+  .head {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .list-head {
+    grid-template-columns: 32px minmax(0, 2fr) minmax(0, 1.4fr) 50px;
+  }
+
+  .list-head span:nth-child(4) {
+    display: none;
+  }
+}
+</style>

@@ -20,11 +20,14 @@ function onSearch(event: KeyboardEvent) {
 
 <template>
   <header class="topbar">
-    <RouterLink class="brand" to="/library">
-      <span class="brand-mark" aria-hidden="true"></span>
-      <span class="brand-text">HYDROGEN</span>
-      <span class="brand-tag">WEB</span>
-    </RouterLink>
+    <label class="search">
+      <svg viewBox="0 0 20 20" aria-hidden="true">
+        <circle cx="8.5" cy="8.5" r="5.5" />
+        <path d="m13 13 4 4" />
+      </svg>
+      <input type="search" placeholder="搜索歌曲、专辑、艺术家" @keyup.enter="onSearch" />
+      <span class="search-key">/</span>
+    </label>
 
     <nav class="nav" aria-label="主导航">
       <RouterLink
@@ -39,13 +42,6 @@ function onSearch(event: KeyboardEvent) {
     </nav>
 
     <div class="tools">
-      <label class="search">
-        <svg viewBox="0 0 20 20" aria-hidden="true">
-          <circle cx="8.5" cy="8.5" r="5.5" />
-          <path d="m13 13 4 4" />
-        </svg>
-        <input type="search" placeholder="搜索歌曲、专辑、艺术家" @keyup.enter="onSearch" />
-      </label>
       <RouterLink class="icon-btn" to="/settings" aria-label="设置">
         <svg viewBox="0 0 20 20" aria-hidden="true">
           <circle cx="10" cy="10" r="2.6" />
@@ -54,6 +50,9 @@ function onSearch(event: KeyboardEvent) {
           />
         </svg>
       </RouterLink>
+      <button class="avatar" type="button" aria-label="账户" @click="notify('账户功能暂未开放')">
+        <span>ME</span>
+      </button>
     </div>
   </header>
 </template>
@@ -64,48 +63,72 @@ function onSearch(event: KeyboardEvent) {
   top: 0;
   z-index: 20;
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  grid-template-columns: minmax(220px, 340px) 1fr auto;
   align-items: center;
   gap: 24px;
   height: 76px;
-  padding: 0 48px;
+  padding: 0 32px 0 24px;
   border-bottom: 1px solid var(--line);
   background: rgb(255 255 255 / 92%);
   backdrop-filter: blur(10px);
 }
 
-.brand {
-  display: inline-flex;
+.search {
+  display: flex;
   align-items: center;
-  gap: 10px;
-  width: fit-content;
+  gap: 8px;
+  width: 100%;
+  height: 36px;
+  padding: 0 10px 0 12px;
+  border: 1px solid var(--line);
+  background: var(--soft);
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
 }
 
-.brand-mark {
-  width: 10px;
-  height: 10px;
-  background: var(--accent);
+.search:focus-within {
+  border-color: var(--ink);
+  background: #fff;
 }
 
-.brand-text {
-  font-family: var(--font-display);
-  font-size: 21px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
+.search svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: var(--muted);
+  stroke-width: 1.4;
 }
 
-.brand-tag {
-  margin-left: 2px;
-  padding: 2px 5px;
-  border: 1px solid var(--ink);
-  font-family: var(--font-display);
-  font-size: 9px;
-  letter-spacing: 0.14em;
+.search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: 12px;
+}
+
+.search input::placeholder {
+  color: #9ca3af;
+}
+
+.search-key {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1;
 }
 
 .nav {
   display: flex;
-  gap: 28px;
+  justify-content: center;
+  gap: 32px;
 }
 
 .nav-link {
@@ -135,51 +158,14 @@ function onSearch(event: KeyboardEvent) {
 .tools {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 12px;
-}
-
-.search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 260px;
-  height: 36px;
-  padding: 0 12px;
-  border: 1px solid var(--line);
-  transition: border-color 0.15s ease;
-}
-
-.search:focus-within {
-  border-color: var(--ink);
-}
-
-.search svg {
-  width: 15px;
-  height: 15px;
-  fill: none;
-  stroke: var(--muted);
-  stroke-width: 1.4;
-}
-
-.search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  outline: 0;
-  background: transparent;
-  font-size: 12px;
-}
-
-.search input::placeholder {
-  color: #9ca3af;
+  gap: 10px;
 }
 
 .icon-btn {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border: 1px solid var(--line);
   transition:
     background 0.15s ease,
@@ -200,18 +186,27 @@ function onSearch(event: KeyboardEvent) {
   stroke-linecap: round;
 }
 
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--ink);
+  background: var(--ink);
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+
 @media (max-width: 900px) {
   .topbar {
-    grid-template-columns: auto 1fr;
-    padding: 0 24px;
+    grid-template-columns: 1fr auto;
+    padding: 0 20px;
   }
 
   .nav {
     display: none;
-  }
-
-  .search {
-    width: 180px;
   }
 }
 </style>
