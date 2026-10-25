@@ -2,11 +2,13 @@
 import { computed } from 'vue'
 import { usePlayerStore } from '@/stores/player'
 import { usePlaylistStore } from '@/stores/playlist'
+import { useVideoStore } from '@/stores/video'
 import { useNotice } from '@/composables/useNotice'
 import { formatDuration } from '@/utils/format'
 
 const player = usePlayerStore()
 const playlist = usePlaylistStore()
+const video = useVideoStore()
 const { notify } = useNotice()
 
 const title = computed(() => player.current?.title ?? '未在播放')
@@ -26,6 +28,13 @@ const volume = computed({
 function onSeek(event: Event) {
   player.seek(Number((event.target as HTMLInputElement).value))
 }
+
+const videoOn = computed(() => {
+  const id = player.current?.id
+  if (!id) return false
+  const binding = video.getBinding(id)
+  return Boolean(binding?.enabled && video.urlFor(id))
+})
 
 const isFavorite = computed(() => (player.current ? playlist.isFavorite(player.current.id) : false))
 
@@ -98,6 +107,15 @@ function toggleFavorite() {
     </div>
 
     <div class="extras">
+      <button
+        class="ctrl"
+        :class="{ 'is-on': videoOn }"
+        aria-label="视频"
+        @click="video.openDialog()"
+      >
+        <span class="lyric-icon">视频</span>
+      </button>
+
       <button
         class="ctrl"
         :class="{ 'is-on': player.lyricsOpen }"

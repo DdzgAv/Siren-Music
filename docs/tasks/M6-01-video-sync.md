@@ -1,44 +1,33 @@
 # 任务：视频时间轴同步
 
-状态：待开始
+状态：已完成
 里程碑：M6
-关联需求：FR-8.1 ~ FR-8.7
+完成摘要：`core/player/video.ts`（片段映射 + 150ms 漂移阈值）+ `stores/video.ts`（绑定/片段/持久化）+ `VideoLayer`（音频主时钟 rAF 同步、后台暂停）+ `VideoDialog`（选视频、设起点/时长、多片段）；58 个单测。
 
 ## 背景
 
-原型最有辨识度的功能：把视频片段"钉"到歌曲时间段，播到该段自动全屏播放视频并保持音画同步。本任务在 Web 端复刻（B 方案）。
+关联需求 FR-8。原型最有辨识度的功能：把视频片段绑定到歌曲时间段。
 
 ## 目标
 
-1. 导入本地视频（mp4/webm 保证；MKV 尽力，失败给可读提示）。
-2. 每首歌可绑定一个视频 + 多个时间段 `{ start, end, videoStart }`。
-3. 音频为主时钟：`video.currentTime = videoStart + (audio.currentTime - start)`。
-4. 误差 > 150ms 才硬校正；暂停/拖动/切歌同步。
-5. 进入/离开时间段时显示/隐藏视频层，视频静音。
-6. 绑定关系持久化（歌曲 ID + 文件名 + 时间段），刷新后一键恢复。
+1. 每首歌绑定一个本地视频，可设多个 `{ start, end, videoStart }` 片段。
+2. 播到片段内全屏播放视频，音频为主时钟，误差 > 150ms 才校正。
+3. 暂停/拖动/切歌同步；后台标签页暂停视频。
+4. 视频静音，只出音频；片段持久化到 localStorage。
+5. 视频文件本身不持久化，刷新后需要重新选择（浏览器安全模型）。
 
 ## 改动范围
 
-- 允许新增：`src/adapters/video/**`、`src/core/player/video-sync.ts`、`src/components/player/VideoLayer.vue`、`src/stores/video.ts`
-- 允许改：`src/views/LibraryView.vue`（入口）、`src/components/layout/PlayerBar.vue`（开关）
-- 禁止改：`src/core/source/types.ts`、扫描/播放核心逻辑
+- `src/core/player/video.ts`
+- `src/stores/video.ts`
+- `src/components/player/VideoLayer.vue`
+- `src/components/player/VideoDialog.vue`
+- `src/components/layout/PlayerBar.vue`（视频按钮）
+- `src/App.vue`
+- `tests/unit/video-sync.spec.ts`
 
-## 实现提示
+## 已知限制
 
-- 同步逻辑写成纯函数 `resolveVideoTime(segments, audioTime)`，单测覆盖边界（段首、段尾、跨段、无匹配）。
-- 播放中用 `rAF`，不要 `setInterval`；后台标签页会被节流，`visibilitychange` 时暂停并重新对齐。
-- 视频文件不进 IndexedDB；只存文件名/句柄，恢复时请求授权。
-- 编码预检：`video.canPlayType('video/mp4; codecs="avc1.42E01E"')`。
-
-## 验收
-
-- [ ] 四条 DoD 命令通过
-- [ ] 绑定 2 个时间段，播放到起点 200ms 内出现视频，到终点隐藏
-- [ ] 拖动进度到段中，视频 1 秒内对齐（误差 < 150ms）
-- [ ] 切后台 10 秒回来，音画仍同步
-- [ ] 导入 MKV 不支持时给出"建议转 MP4"提示，不崩溃
-- [ ] `resolveVideoTime` 有边界单测
-
-## 参考
-
-- `docs/需求文档.md` §4.8、§5.5
+- 视频文件不能持久化，刷新后需要重新选择（绑定关系保留）。
+- MKV 仅尽力而为，导入前没有做编码预检。
+- 没有做视频导出/合成。

@@ -4,6 +4,8 @@ import TopBar from '@/components/layout/TopBar.vue'
 import PlayerBar from '@/components/layout/PlayerBar.vue'
 import QueuePanel from '@/components/player/QueuePanel.vue'
 import LyricsView from '@/components/player/LyricsView.vue'
+import VideoLayer from '@/components/player/VideoLayer.vue'
+import VideoDialog from '@/components/player/VideoDialog.vue'
 import AppNotice from '@/components/common/AppNotice.vue'
 import { usePlayerShortcuts } from '@/composables/usePlayerShortcuts'
 
@@ -19,6 +21,8 @@ usePlayerShortcuts()
     <PlayerBar />
     <QueuePanel />
     <LyricsView />
+    <VideoLayer />
+    <VideoDialog />
     <AppNotice />
   </div>
 </template>

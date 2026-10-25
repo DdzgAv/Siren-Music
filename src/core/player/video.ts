@@ -1,0 +1,36 @@
+export interface VideoSegment {
+  /** 歌曲时间轴起点（秒） */
+  start: number
+  /** 歌曲时间轴终点（秒） */
+  end: number
+  /** 视频文件内的起点（秒） */
+  videoStart: number
+}
+
+export interface VideoResolution {
+  active: boolean
+  videoTime: number
+}
+
+/**
+ * 以音频为主时钟，把歌曲时间映射到视频时间。
+ * 不在任何片段内时 active=false。
+ */
+export function resolveVideoTime(segments: VideoSegment[], audioTime: number): VideoResolution {
+  for (const segment of segments) {
+    if (audioTime >= segment.start && audioTime < segment.end) {
+      return {
+        active: true,
+        videoTime: segment.videoStart + (audioTime - segment.start),
+      }
+    }
+  }
+  return { active: false, videoTime: 0 }
+}
+
+/**
+ * 漂移超过阈值才硬校正，避免频繁 seek 造成卡顿。
+ */
+export function needsCorrection(current: number, target: number, threshold = 0.15): boolean {
+  return Math.abs(current - target) > threshold
+}
