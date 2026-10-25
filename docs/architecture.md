@@ -81,7 +81,7 @@
 - **M5：LRC 解析与同名歌词索引、全屏歌词页、点击跳转、手动导入**
 - **M6：视频片段绑定、音频主时钟同步、150ms 漂移校正、后台暂停**
 - **M7：BFF（health/search/取流/歌词/扫码登录）+ HttpSource + 在线搜索页；登录态持久化**
-- **M8：曲库快照（IndexedDB）+ 根目录句柄 + 重新授权与文件索引重建**
+- **M8：曲库快照（IndexedDB）+ 根目录句柄 + 重新授权与文件索引重建；队列/进度快照（localStorage）**
 - Vitest 单测（format、registry、scanner 合成 WAV）、ESLint、Prettier、构建
 
 未实现（按里程碑）：

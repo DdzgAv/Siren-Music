@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import type { Track } from '@/core/source/types'
 import { AudioEngine } from '@/adapters/audio'
 import { getSource } from '@/core/source/registry'
+import { clearPlayerSnapshot, savePlayerSnapshot } from '@/services/player-storage'
 import { transition, type PlayerStatus } from '@/core/player/machine'
 import {
   buildOrder,
@@ -20,6 +21,7 @@ let revokeCurrent: (() => void) | null = null
 let loadTimer: ReturnType<typeof setTimeout> | null = null
 let seekTimer: ReturnType<typeof setTimeout> | null = null
 let lyricToken = 0
+let persistTimer: ReturnType<typeof setTimeout> | null = null
 
 const LOAD_TIMEOUT_MS = 10_000
 const MAX_FAILURES = 3
@@ -40,6 +42,10 @@ export const usePlayerStore = defineStore('player', {
     lyrics: [] as LyricLine[],
     lyricsOpen: false,
     seeking: false,
+    /** 音频是否已经装载（刷新恢复后为 false） */
+    audioReady: false,
+    /** 恢复后待 seek 的位置 */
+    pendingSeek: 0,
   }),
 
   getters: {
@@ -57,6 +63,11 @@ export const usePlayerStore = defineStore('player', {
         loaded: (duration) => {
           this.duration = duration
           this.clearLoadTimer()
+          if (this.pendingSeek > 0) {
+            engine?.seek(this.pendingSeek)
+            this.progress = this.pendingSeek
+            this.pendingSeek = 0
+          }
         },
         time: (current, duration) => {
           this.progress = current
@@ -71,6 +82,7 @@ export const usePlayerStore = defineStore('player', {
         },
         paused: () => {
           if (this.status === 'playing') this.status = transition(this.status, 'PAUSE')
+          this.schedulePersist()
         },
       })
       engine.setVolume(this.volume)
@@ -110,8 +122,9 @@ export const usePlayerStore = defineStore('player', {
 
       this.current = track
       this.status = transition(this.status, 'LOAD')
-      this.progress = 0
+      this.progress = this.pendingSeek
       this.duration = 0
+      this.audioReady = false
       this.clearLoadTimer()
 
       loadTimer = setTimeout(() => {
@@ -128,6 +141,8 @@ export const usePlayerStore = defineStore('player', {
         const audio = this.ensureEngine()
         audio.load(stream.url)
         audio.setVolume(this.volume)
+        this.audioReady = true
+        this.schedulePersist()
         void this.loadLyrics(track)
 
         if (autoplay) {
@@ -153,7 +168,7 @@ export const usePlayerStore = defineStore('player', {
         return
       }
 
-      if (this.current && this.status !== 'error' && this.status !== 'ended') {
+      if (this.current && this.audioReady && this.status !== 'error' && this.status !== 'ended') {
         try {
           await this.ensureEngine().play()
           return
@@ -204,6 +219,7 @@ export const usePlayerStore = defineStore('player', {
       this.ensureEngine().seek(seconds)
       this.progress = seconds
       this.seeking = true
+      this.schedulePersist()
       if (seekTimer) clearTimeout(seekTimer)
       seekTimer = setTimeout(() => {
         this.seeking = false
@@ -213,11 +229,13 @@ export const usePlayerStore = defineStore('player', {
     setVolume(value: number) {
       this.volume = Math.min(1, Math.max(0, value))
       engine?.setVolume(this.volume)
+      this.schedulePersist()
     },
 
     setMode(mode: PlayMode) {
       this.mode = mode
       this.rebuildOrder()
+      this.persistNow()
     },
 
     cycleMode() {
@@ -304,6 +322,58 @@ export const usePlayerStore = defineStore('player', {
       )
     },
 
+    restore(snapshot: {
+      queue: Track[]
+      trackId: string | null
+      progress: number
+      mode: PlayMode
+      volume: number
+    }) {
+      if (snapshot.queue.length === 0) return
+      this.queue = snapshot.queue
+      this.mode = snapshot.mode
+      this.volume = snapshot.volume
+      const index = Math.max(
+        this.queue.findIndex((track) => track.id === snapshot.trackId),
+        0,
+      )
+      this.order = buildOrder(this.queue.length, this.mode, index)
+      this.cursor = Math.max(this.order.indexOf(index), 0)
+      this.current = this.queue[index] ?? null
+      this.progress = Math.max(0, snapshot.progress)
+      this.duration = this.current?.duration ?? 0
+      this.pendingSeek = this.progress
+      this.audioReady = false
+      this.status = 'paused'
+    },
+
+    persistNow() {
+      if (persistTimer) {
+        clearTimeout(persistTimer)
+        persistTimer = null
+      }
+      if (this.queue.length === 0) {
+        clearPlayerSnapshot()
+        return
+      }
+      savePlayerSnapshot({
+        queue: this.queue,
+        trackId: this.current?.id ?? null,
+        progress: this.progress,
+        mode: this.mode,
+        volume: this.volume,
+        updatedAt: Date.now(),
+      })
+    },
+
+    schedulePersist() {
+      if (persistTimer) clearTimeout(persistTimer)
+      persistTimer = setTimeout(() => {
+        persistTimer = null
+        this.persistNow()
+      }, 1000)
+    },
+
     handleEnded() {
       if (this.mode === 'repeat-one') {
         const audio = this.ensureEngine()
@@ -354,6 +424,9 @@ export const usePlayerStore = defineStore('player', {
       this.duration = 0
       this.lyrics = []
       this.lyricsOpen = false
+      this.audioReady = false
+      this.pendingSeek = 0
+      clearPlayerSnapshot()
     },
   },
 })

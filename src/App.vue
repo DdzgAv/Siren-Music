@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onBeforeUnmount, onMounted } from 'vue'
 import { RouterView } from 'vue-router'
 import TopBar from '@/components/layout/TopBar.vue'
 import PlayerBar from '@/components/layout/PlayerBar.vue'
@@ -12,12 +12,34 @@ import { usePlayerShortcuts } from '@/composables/usePlayerShortcuts'
 import { loadLibrarySnapshot } from '@/services/library-db'
 import { restoreRoots } from '@/sources/local/roots'
 import { useLibraryStore } from '@/stores/library'
+import { usePlayerStore } from '@/stores/player'
+import { loadPlayerSnapshot } from '@/services/player-storage'
 
 const library = useLibraryStore()
+const player = usePlayerStore()
 
 usePlayerShortcuts()
 
+let persistTimer: ReturnType<typeof setInterval> | null = null
+
+function onPageHide() {
+  player.persistNow()
+}
+
+onBeforeUnmount(() => {
+  if (persistTimer) clearInterval(persistTimer)
+  window.removeEventListener('pagehide', onPageHide)
+})
+
 onMounted(async () => {
+  const snapshot = loadPlayerSnapshot()
+  if (snapshot) player.restore(snapshot)
+
+  persistTimer = setInterval(() => {
+    if (player.current) player.persistNow()
+  }, 5000)
+  window.addEventListener('pagehide', onPageHide)
+
   try {
     const snapshot = await loadLibrarySnapshot()
     if (!snapshot?.tracks?.length) return
