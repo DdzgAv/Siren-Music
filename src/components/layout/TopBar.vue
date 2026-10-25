@@ -1,14 +1,7 @@
 <script setup lang="ts">
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 
-const route = useRoute()
 const router = useRouter()
-
-const nav = [
-  { to: '/library', label: '曲库' },
-  { to: '/albums', label: '专辑' },
-  { to: '/artists', label: '艺术家' },
-]
 
 function onSearch(event: KeyboardEvent) {
   const input = event.target as HTMLInputElement
@@ -39,17 +32,6 @@ function onSearch(event: KeyboardEvent) {
       <input type="search" placeholder="SEARCH" @keyup.enter="onSearch" />
     </label>
 
-    <nav class="nav" aria-label="主导航">
-      <RouterLink
-        v-for="item in nav"
-        :key="item.to"
-        :to="item.to"
-        class="nav-link"
-        :class="{ 'is-active': route.path === item.to }"
-      >
-        {{ item.label }}
-      </RouterLink>
-    </nav>
   </header>
 </template>
 
@@ -192,38 +174,6 @@ function onSearch(event: KeyboardEvent) {
   color: var(--ink);
 }
 
-.nav {
-  position: absolute;
-  left: 50%;
-  display: flex;
-  gap: 34px;
-  transform: translateX(-50%);
-}
-
-.nav-link {
-  position: relative;
-  padding: 6px 0;
-  font-size: 13px;
-  letter-spacing: 0.08em;
-  color: var(--muted);
-  transition: color 0.15s ease;
-}
-
-.nav-link:hover,
-.nav-link.is-active {
-  color: var(--ink);
-}
-
-.nav-link.is-active::after {
-  content: '';
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 2px;
-  background: var(--ink);
-}
-
 @media (max-width: 900px) {
   .topbar {
     padding: 0 16px;
@@ -231,13 +181,6 @@ function onSearch(event: KeyboardEvent) {
 
   .search {
     width: 110px;
-  }
-
-  .nav {
-    position: static;
-    margin-left: auto;
-    gap: 18px;
-    transform: none;
   }
 }
 
