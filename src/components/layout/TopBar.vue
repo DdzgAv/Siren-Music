@@ -3,6 +3,10 @@ import { useRouter } from 'vue-router'
 
 const router = useRouter()
 
+function goHome() {
+  void router.push('/library')
+}
+
 function onSearch(event: KeyboardEvent) {
   const input = event.target as HTMLInputElement
   const value = input.value.trim()
@@ -13,12 +17,12 @@ function onSearch(event: KeyboardEvent) {
 
 <template>
   <header class="topbar">
-    <div class="logo-frame" aria-hidden="true">
+    <button class="logo-frame" type="button" aria-label="返回首页" title="返回首页" @click="goHome">
       <span class="corner tl"></span>
       <span class="corner tr"></span>
       <span class="corner bl"></span>
       <span class="corner br"></span>
-    </div>
+    </button>
 
     <label class="search">
       <span class="sc sc-tl"></span>
@@ -31,7 +35,6 @@ function onSearch(event: KeyboardEvent) {
       </svg>
       <input type="search" placeholder="SEARCH" @keyup.enter="onSearch" />
     </label>
-
   </header>
 </template>
 
@@ -52,16 +55,25 @@ function onSearch(event: KeyboardEvent) {
   width: 38px;
   height: 38px;
   flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
 }
 
 .logo-frame::after {
   content: '';
+  transition: transform 0.15s ease;
   position: absolute;
   inset: 0;
   margin: auto;
   width: 6px;
   height: 6px;
   background: var(--accent);
+}
+
+.logo-frame:hover::after {
+  transform: scale(1.4);
 }
 
 .corner {

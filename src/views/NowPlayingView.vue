@@ -281,7 +281,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 .lyrics-page {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 76px);
+  height: 100vh;
   overflow: hidden;
   background: var(--bg);
 }
@@ -290,7 +290,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 40px 0;
+  padding: 14px 40px 0;
 }
 
 .ly-label {

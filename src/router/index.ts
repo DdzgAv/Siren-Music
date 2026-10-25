@@ -12,6 +12,7 @@ const router = createRouter({
     {
       path: '/now-playing',
       name: 'now-playing',
+      meta: { immersive: true },
       component: () => import('@/views/NowPlayingView.vue'),
     },
     {

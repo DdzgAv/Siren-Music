@@ -15,7 +15,7 @@ import { usePlayerStore } from '@/stores/player'
 import { loadPlayerSnapshot } from '@/services/player-storage'
 
 const route = useRoute()
-const isNowPlaying = computed(() => route.name === 'now-playing')
+const immersive = computed(() => Boolean(route.meta.immersive))
 const library = useLibraryStore()
 const player = usePlayerStore()
 
@@ -54,11 +54,11 @@ onMounted(async () => {
 
 <template>
   <div class="app-shell">
-    <TopBar />
-    <main class="app-main" :class="{ 'is-now-playing': isNowPlaying }">
+    <TopBar v-if="!immersive" />
+    <main class="app-main" :class="{ 'is-immersive': immersive }">
       <RouterView />
     </main>
-    <PlayerBar v-if="!isNowPlaying" />
+    <PlayerBar v-if="!immersive" />
     <QueuePanel />
     <VideoLayer />
     <VideoDialog />

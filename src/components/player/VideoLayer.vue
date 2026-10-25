@@ -16,7 +16,7 @@ const url = computed(() => (trackId.value ? video.urlFor(trackId.value) : undefi
 const resolution = computed(() =>
   binding.value ? resolveVideoTime(binding.value.segments, player.progress) : { active: false, videoTime: 0 },
 )
-const fullBleed = computed(() => route.name === 'now-playing')
+const fullBleed = computed(() => Boolean(route.meta.immersive))
 const visible = computed(() =>
   Boolean(binding.value?.enabled && url.value && resolution.value.active),
 )
@@ -86,6 +86,7 @@ onBeforeUnmount(() => {
 }
 
 .video-layer.is-full {
+  top: 0;
   bottom: 0;
 }
 
