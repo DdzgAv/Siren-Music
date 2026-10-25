@@ -53,3 +53,4 @@
 | [M8-02 队列与进度持久化](M8-02-player-persistence.md) | M8 | 已完成 |
 | [M9-01 播放条/歌词页/视频弹窗改版](M9-01-player-ui.md) | M9 | 已完成 |
 | [M9-02 单文件导入持久化](M9-02-single-file-restore.md) | M9 | 已完成 |
+| [M9-03 本地歌曲右拉删除](M9-03-swipe-delete.md) | M9 | 已完成 |

@@ -208,6 +208,14 @@ function play(index: number) {
   void player.playQueue(library.tracks, index)
 }
 
+function deleteLocalTrack(index: number) {
+  const track = library.tracks[index]
+  if (!track) return
+  library.removeTrack(track.id)
+  persistLibrary()
+  notify(`已从曲库移除「${track.title}」`)
+}
+
 function playVisible(index: number) {
   void player.playQueue(visibleTracks.value, index)
 }
@@ -522,7 +530,12 @@ function requestDelete() {
         <div v-if="scanning" class="progress progress--inline">
           <div class="progress-fill" :style="{ width: `${percent}%` }"></div>
         </div>
-        <TrackList :tracks="library.tracks" @play="play" />
+        <TrackList
+          :tracks="library.tracks"
+          swipe-delete
+          @play="play"
+          @delete="deleteLocalTrack"
+        />
       </template>
 
       <div v-else class="panel">

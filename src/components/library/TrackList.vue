@@ -1,13 +1,106 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import type { Track } from '@/core/source/types'
 import { formatDuration, formatFileSize } from '@/utils/format'
 
-withDefaults(defineProps<{ tracks: Track[]; removable?: boolean }>(), { removable: false })
+const props = withDefaults(
+  defineProps<{ tracks: Track[]; removable?: boolean; swipeDelete?: boolean }>(),
+  { removable: false, swipeDelete: false },
+)
 
-defineEmits<{
+const emit = defineEmits<{
   play: [index: number]
   remove: [index: number]
+  delete: [index: number]
 }>()
+
+const dragIndex = ref(-1)
+const dragX = ref(0)
+const removingIndex = ref(-1)
+
+let startX = 0
+let startY = 0
+let moved = false
+let suppressUntil = 0
+
+function onPointerDown(event: PointerEvent, index: number) {
+  if (!props.swipeDelete || removingIndex.value !== -1) return
+  if (event.pointerType === 'mouse' && event.button !== 0) return
+
+  const target = event.target as HTMLElement | null
+  if (target?.closest('button')) return
+
+  dragIndex.value = index
+  dragX.value = 0
+  startX = event.clientX
+  startY = event.clientY
+  moved = false
+  ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
+}
+
+function onPointerMove(event: PointerEvent, index: number) {
+  if (dragIndex.value !== index) return
+
+  const dx = event.clientX - startX
+  const dy = event.clientY - startY
+
+  if (!moved) {
+    if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return
+    // 竖向滑动优先让页面滚动
+    if (Math.abs(dy) > Math.abs(dx)) {
+      dragIndex.value = -1
+      return
+    }
+    moved = true
+  }
+
+  if (dx <= 0) {
+    dragX.value = 0
+    return
+  }
+
+  event.preventDefault()
+  dragX.value = Math.min(dx, 150)
+}
+
+function finishDrag(index: number, cancelled = false) {
+  if (dragIndex.value !== index) return
+
+  const shouldDelete = !cancelled && dragX.value > 80
+  dragIndex.value = -1
+
+  if (!shouldDelete) {
+    dragX.value = 0
+    if (moved) suppressUntil = Date.now() + 250
+    return
+  }
+
+  dragX.value = 0
+  removingIndex.value = index
+  suppressUntil = Date.now() + 500
+
+  setTimeout(() => {
+    removingIndex.value = -1
+    emit('delete', index)
+  }, 320)
+}
+
+function onPointerUp(_event: PointerEvent, index: number) {
+  finishDrag(index)
+}
+
+function onPointerCancel(_event: PointerEvent, index: number) {
+  finishDrag(index, true)
+}
+
+function onRowClick(index: number) {
+  if (Date.now() < suppressUntil) return
+  emit('play', index)
+}
+
+function hint(index: number) {
+  return dragIndex.value === index && dragX.value > 80 ? '松开删除' : '右拉删除'
+}
 </script>
 
 <template>
@@ -15,39 +108,58 @@ defineEmits<{
     <div
       v-for="(track, index) in tracks"
       :key="track.id"
-      class="row"
-      role="button"
-      tabindex="0"
-      @click="$emit('play', index)"
-      @keydown.enter="$emit('play', index)"
+      class="swipe-shell"
+      :class="{ 'is-draggable': swipeDelete, 'is-removing': removingIndex === index }"
     >
-      <span class="idx">{{ index + 1 }}</span>
-      <span class="song">
-        <span class="cover">
-          <img v-if="track.coverUrl" :src="track.coverUrl" alt="" loading="lazy" />
-          <span v-else class="cover-ph">{{ track.format.slice(0, 3).toUpperCase() }}</span>
-        </span>
-        <span class="names">
-          <span class="name">{{ track.title }}</span>
-          <span class="sub">
-            {{ track.format.toUpperCase() }}
-            <template v-if="track.fileSize"> · {{ formatFileSize(track.fileSize) }}</template>
+      <div v-if="swipeDelete" class="swipe-hint" aria-hidden="true">
+        <svg viewBox="0 0 20 20">
+          <path d="M5 6h10M8 6V4h4v2M7 6l.7 10h4.6L13 6" />
+        </svg>
+        <span>{{ hint(index) }}</span>
+      </div>
+
+      <div
+        class="row"
+        :class="{ 'is-dragging': dragIndex === index }"
+        :style="dragIndex === index ? { transform: `translateX(${dragX}px)` } : undefined"
+        role="button"
+        tabindex="0"
+        :title="swipeDelete ? '向右拖动删除' : undefined"
+        @pointerdown="onPointerDown($event, index)"
+        @pointermove="onPointerMove($event, index)"
+        @pointerup="onPointerUp($event, index)"
+        @pointercancel="onPointerCancel($event, index)"
+        @click="onRowClick(index)"
+        @keydown.enter="$emit('play', index)"
+      >
+        <span class="idx">{{ index + 1 }}</span>
+        <span class="song">
+          <span class="cover">
+            <img v-if="track.coverUrl" :src="track.coverUrl" alt="" loading="lazy" />
+            <span v-else class="cover-ph">{{ track.format.slice(0, 3).toUpperCase() }}</span>
+          </span>
+          <span class="names">
+            <span class="name">{{ track.title }}</span>
+            <span class="sub">
+              {{ track.format.toUpperCase() }}
+              <template v-if="track.fileSize"> · {{ formatFileSize(track.fileSize) }}</template>
+            </span>
           </span>
         </span>
-      </span>
-      <span class="cell">{{ track.artist }}</span>
-      <span class="cell">{{ track.album }}</span>
-      <span class="time">{{ formatDuration(track.duration) }}</span>
+        <span class="cell">{{ track.artist }}</span>
+        <span class="cell">{{ track.album }}</span>
+        <span class="time">{{ formatDuration(track.duration) }}</span>
 
-      <button
-        v-if="removable"
-        class="remove"
-        type="button"
-        aria-label="移出列表"
-        @click.stop="$emit('remove', index)"
-      >
-        ×
-      </button>
+        <button
+          v-if="removable"
+          class="remove"
+          type="button"
+          aria-label="移出列表"
+          @click.stop="$emit('remove', index)"
+        >
+          ×
+        </button>
+      </div>
     </div>
   </div>
 </template>
@@ -58,8 +170,49 @@ defineEmits<{
   flex-direction: column;
 }
 
+.swipe-shell {
+  position: relative;
+  max-height: 96px;
+  overflow: hidden;
+  background: transparent;
+  transition: max-height 0.28s ease 0.08s;
+}
+
+.swipe-shell.is-draggable {
+  background: var(--accent);
+}
+
+.swipe-shell.is-removing {
+  max-height: 0;
+}
+
+.swipe-hint {
+  position: absolute;
+  top: 50%;
+  left: 18px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #fff;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.swipe-hint svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .row {
   position: relative;
+  z-index: 1;
   display: grid;
   grid-template-columns: 40px minmax(0, 2.2fr) minmax(0, 1.2fr) minmax(0, 1.2fr) 60px;
   gap: 16px;
@@ -67,13 +220,32 @@ defineEmits<{
   width: 100%;
   padding: 7px 12px;
   border-bottom: 1px solid var(--line);
+  background: var(--bg);
   text-align: left;
   cursor: pointer;
-  transition: background 0.12s ease;
+  touch-action: pan-y;
+  transition:
+    transform 0.2s ease,
+    opacity 0.2s ease,
+    background 0.12s ease;
 }
 
 .row:hover {
   background: var(--soft);
+}
+
+.row.is-dragging {
+  cursor: grabbing;
+  user-select: none;
+  transition: background 0.12s ease;
+}
+
+.swipe-shell.is-removing .row {
+  opacity: 0;
+  transform: translateX(110%);
+  transition:
+    transform 0.3s ease,
+    opacity 0.25s ease;
 }
 
 .idx {

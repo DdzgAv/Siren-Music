@@ -70,6 +70,9 @@ export const useLibraryStore = defineStore('library', {
     setNeedsAccess(value: boolean) {
       this.needsAccess = value
     },
+    removeTrack(id: string) {
+      this.tracks = this.tracks.filter((track) => track.id !== id)
+    },
     addFolder(name: string) {
       if (!this.folders.includes(name)) this.folders.push(name)
     },
