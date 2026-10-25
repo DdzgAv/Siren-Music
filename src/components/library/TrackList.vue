@@ -20,6 +20,7 @@ const removingIndex = ref(-1)
 
 let startX = 0
 let startY = 0
+let rowWidth = 1
 let moved = false
 let suppressUntil = 0
 
@@ -34,6 +35,7 @@ function onPointerDown(event: PointerEvent, index: number) {
   dragX.value = 0
   startX = event.clientX
   startY = event.clientY
+  rowWidth = (event.currentTarget as HTMLElement).clientWidth || 1
   moved = false
   ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
 }
@@ -54,19 +56,19 @@ function onPointerMove(event: PointerEvent, index: number) {
     moved = true
   }
 
-  if (dx <= 0) {
+  if (dx >= 0) {
     dragX.value = 0
     return
   }
 
   event.preventDefault()
-  dragX.value = Math.min(dx, 150)
+  dragX.value = Math.max(dx, -rowWidth)
 }
 
 function finishDrag(index: number, cancelled = false) {
   if (dragIndex.value !== index) return
 
-  const shouldDelete = !cancelled && dragX.value > 80
+  const shouldDelete = !cancelled && Math.abs(dragX.value) > rowWidth / 2
   dragIndex.value = -1
 
   if (!shouldDelete) {
@@ -98,8 +100,13 @@ function onRowClick(index: number) {
   emit('play', index)
 }
 
-function hint(index: number) {
-  return dragIndex.value === index && dragX.value > 80 ? '松开删除' : '右拉删除'
+function rowStyle(index: number) {
+  if (dragIndex.value !== index) return undefined
+  const ratio = Math.min(Math.abs(dragX.value) / rowWidth, 1)
+  return {
+    transform: `translateX(${dragX.value}px)`,
+    opacity: String(1 - ratio * 0.6),
+  }
 }
 </script>
 
@@ -109,22 +116,15 @@ function hint(index: number) {
       v-for="(track, index) in tracks"
       :key="track.id"
       class="swipe-shell"
-      :class="{ 'is-draggable': swipeDelete, 'is-removing': removingIndex === index }"
+      :class="{ 'is-removing': removingIndex === index }"
     >
-      <div v-if="swipeDelete" class="swipe-hint" aria-hidden="true">
-        <svg viewBox="0 0 20 20">
-          <path d="M5 6h10M8 6V4h4v2M7 6l.7 10h4.6L13 6" />
-        </svg>
-        <span>{{ hint(index) }}</span>
-      </div>
-
       <div
         class="row"
         :class="{ 'is-dragging': dragIndex === index }"
-        :style="dragIndex === index ? { transform: `translateX(${dragX}px)` } : undefined"
+        :style="rowStyle(index)"
         role="button"
         tabindex="0"
-        :title="swipeDelete ? '向右拖动删除' : undefined"
+        :title="swipeDelete ? '向左拖动删除' : undefined"
         @pointerdown="onPointerDown($event, index)"
         @pointermove="onPointerMove($event, index)"
         @pointerup="onPointerUp($event, index)"
@@ -178,36 +178,8 @@ function hint(index: number) {
   transition: max-height 0.28s ease 0.08s;
 }
 
-.swipe-shell.is-draggable {
-  background: var(--accent);
-}
-
 .swipe-shell.is-removing {
   max-height: 0;
-}
-
-.swipe-hint {
-  position: absolute;
-  top: 50%;
-  left: 18px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #fff;
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  pointer-events: none;
-  transform: translateY(-50%);
-}
-
-.swipe-hint svg {
-  width: 16px;
-  height: 16px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 .row {
@@ -242,7 +214,7 @@ function hint(index: number) {
 
 .swipe-shell.is-removing .row {
   opacity: 0;
-  transform: translateX(110%);
+  transform: translateX(-110%);
   transition:
     transform 0.3s ease,
     opacity 0.25s ease;

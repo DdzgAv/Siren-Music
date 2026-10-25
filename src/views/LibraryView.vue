@@ -13,12 +13,13 @@ import { scanFiles, scanLocalDirectory } from '@/sources/local/scanner'
 import { saveLibrarySnapshot } from '@/services/library-db'
 import { getRoots } from '@/sources/local/roots'
 import { getStandaloneFiles, rememberStandaloneFiles } from '@/sources/local/standalone'
-import { rememberFile } from '@/sources/local/file-index'
+import { getFileHandle, rememberFile } from '@/sources/local/file-index'
 import {
   ensureReadPermission,
   rebuildFileIndex,
   restoreStandaloneHandles,
 } from '@/sources/local/restore'
+import { extractCoverDataUrl, withCoverDataUrls } from '@/services/cover-cache'
 import { useNotice } from '@/composables/useNotice'
 import TrackList from '@/components/library/TrackList.vue'
 import AddTracksDialog from '@/components/library/AddTracksDialog.vue'
@@ -94,7 +95,7 @@ async function chooseFolder() {
     })
 
     const added = library.addTracks(tracks)
-    persistLibrary()
+    await persistLibrary()
     const skipped = Math.max(total - tracks.length, 0)
     notify(
       added > 0
@@ -114,7 +115,7 @@ async function scanAndAdd(files: File[]) {
   try {
     const tracks = await scanFiles(files, (progress) => library.updateScan(progress))
     const added = library.addTracks(tracks)
-    persistLibrary()
+    await persistLibrary()
     notify(added > 0 ? `已添加 ${added} 首歌曲` : '没有新的歌曲（可能已经导入过）')
   } catch {
     library.setStatus('idle')
@@ -163,15 +164,47 @@ function onDocumentClick(event: MouseEvent) {
 onMounted(() => document.addEventListener('click', onDocumentClick))
 onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
 
-function persistLibrary() {
-  void saveLibrarySnapshot({
-    tracks: library.tracks.map((track) => ({ ...track, coverUrl: undefined })),
-    roots: getRoots(),
-    files: getStandaloneFiles(),
-    savedAt: Date.now(),
-  }).catch(() => {
+async function persistLibrary() {
+  const tracks = await withCoverDataUrls(library.tracks)
+  try {
+    await saveLibrarySnapshot({
+      tracks,
+      roots: getRoots(),
+      files: getStandaloneFiles(),
+      savedAt: Date.now(),
+    })
+  } catch {
     // 隐私模式等场景下写入失败，不影响当前会话
-  })
+  }
+}
+
+async function recoverMissingCovers() {
+  const missing = library.tracks.filter((track) => !track.coverUrl)
+  if (missing.length === 0) return
+
+  const covers = new Map<string, string>()
+  let cursor = 0
+
+  const worker = async () => {
+    while (cursor < missing.length) {
+      const track = missing[cursor]
+      cursor += 1
+      const handle = getFileHandle(track.nativeId)
+      if (!handle) continue
+      try {
+        const dataUrl = await extractCoverDataUrl(await handle.getFile())
+        if (dataUrl) covers.set(track.id, dataUrl)
+      } catch {
+        // 单个封面失败不影响恢复
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: 4 }, worker))
+  if (covers.size > 0) {
+    library.applyCovers(covers)
+    await persistLibrary()
+  }
 }
 
 async function restoreAccess() {
@@ -195,6 +228,7 @@ async function restoreAccess() {
       return
     }
     const count = await rebuildFileIndex(roots, library.tracks)
+    await recoverMissingCovers()
     library.setNeedsAccess(false)
     notify(`已恢复 ${granted} 个文件夹、${count + fileCount} 个文件`)
   } catch {
@@ -212,7 +246,7 @@ function deleteLocalTrack(index: number) {
   const track = library.tracks[index]
   if (!track) return
   library.removeTrack(track.id)
-  persistLibrary()
+  void persistLibrary()
   notify(`已从曲库移除「${track.title}」`)
 }
 
@@ -424,8 +458,10 @@ function requestDelete() {
             v-if="visibleTracks.length"
             :tracks="visibleTracks"
             removable
+            swipe-delete
             @play="playVisible"
             @remove="removeVisible"
+            @delete="removeVisible"
           />
           <p v-else class="pl-empty pl-empty--main">
             {{
@@ -459,8 +495,10 @@ function requestDelete() {
         v-if="favorites.length"
         :tracks="favorites"
         removable
+        swipe-delete
         @play="playFavorites"
         @remove="removeFavorite"
+        @delete="removeFavorite"
       />
       <div v-else class="canvas canvas--full">
         <span class="corner c-tl"></span>

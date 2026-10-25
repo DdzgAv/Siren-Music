@@ -73,6 +73,12 @@ export const useLibraryStore = defineStore('library', {
     removeTrack(id: string) {
       this.tracks = this.tracks.filter((track) => track.id !== id)
     },
+    applyCovers(covers: Map<string, string>) {
+      this.tracks = this.tracks.map((track) => {
+        const coverUrl = covers.get(track.id)
+        return coverUrl ? { ...track, coverUrl } : track
+      })
+    },
     addFolder(name: string) {
       if (!this.folders.includes(name)) this.folders.push(name)
     },
