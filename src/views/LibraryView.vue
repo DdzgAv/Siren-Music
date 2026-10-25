@@ -1,13 +1,24 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useLibraryStore } from '@/stores/library'
 import { usePlayerStore } from '@/stores/player'
 import { usePlaylistStore } from '@/stores/playlist'
-import { isDirectoryPickerSupported, pickAudioFiles, pickMusicDirectory } from '@/adapters/fs'
+import {
+  isDirectoryPickerSupported,
+  pickAudioFileHandles,
+  pickAudioFiles,
+  pickMusicDirectory,
+} from '@/adapters/fs'
 import { scanFiles, scanLocalDirectory } from '@/sources/local/scanner'
 import { saveLibrarySnapshot } from '@/services/library-db'
 import { getRoots } from '@/sources/local/roots'
-import { ensureReadPermission, rebuildFileIndex } from '@/sources/local/restore'
+import { getStandaloneFiles, rememberStandaloneFiles } from '@/sources/local/standalone'
+import { rememberFile } from '@/sources/local/file-index'
+import {
+  ensureReadPermission,
+  rebuildFileIndex,
+  restoreStandaloneHandles,
+} from '@/sources/local/restore'
 import { useNotice } from '@/composables/useNotice'
 import TrackList from '@/components/library/TrackList.vue'
 import AddTracksDialog from '@/components/library/AddTracksDialog.vue'
@@ -30,6 +41,7 @@ const newName = ref('')
 const addingTo = ref<string | null>(null)
 const confirmingDelete = ref(false)
 const restoring = ref(false)
+const menuOpen = ref(false)
 
 const tabs: Array<{ id: TabId; label: string }> = [
   { id: 'playlists', label: '歌单' },
@@ -63,6 +75,7 @@ const viewTitle = computed(() =>
 )
 
 async function chooseFolder() {
+  menuOpen.value = false
   if (scanning.value) return
   if (!supported) {
     notify('当前浏览器不支持文件夹选择，请使用 Chrome 或 Edge')
@@ -94,10 +107,7 @@ async function chooseFolder() {
   }
 }
 
-async function chooseFiles() {
-  if (scanning.value) return
-
-  const files = await pickAudioFiles()
+async function scanAndAdd(files: File[]) {
   if (files.length === 0) return
 
   library.beginScan()
@@ -112,10 +122,52 @@ async function chooseFiles() {
   }
 }
 
+async function chooseFiles() {
+  if (scanning.value) return
+  menuOpen.value = false
+
+  try {
+    const handles = await pickAudioFileHandles()
+
+    // 不支持文件句柄的浏览器回退到 input，刷新后无法恢复授权
+    if (handles === null) {
+      await scanAndAdd(await pickAudioFiles())
+      return
+    }
+    if (handles.length === 0) return
+
+    const files: File[] = []
+    const valid: typeof handles = []
+    for (const handle of handles) {
+      try {
+        files.push(await handle.getFile())
+        valid.push(handle)
+        rememberFile(handle.name, handle)
+      } catch {
+        // 单个文件读取失败不影响其他文件
+      }
+    }
+
+    rememberStandaloneFiles(valid)
+    await scanAndAdd(files)
+  } catch {
+    notify('选择文件失败，请重试')
+  }
+}
+
+function onDocumentClick(event: MouseEvent) {
+  const target = event.target as HTMLElement | null
+  if (!target?.closest('.import-wrap')) menuOpen.value = false
+}
+
+onMounted(() => document.addEventListener('click', onDocumentClick))
+onBeforeUnmount(() => document.removeEventListener('click', onDocumentClick))
+
 function persistLibrary() {
   void saveLibrarySnapshot({
     tracks: library.tracks.map((track) => ({ ...track, coverUrl: undefined })),
     roots: getRoots(),
+    files: getStandaloneFiles(),
     savedAt: Date.now(),
   }).catch(() => {
     // 隐私模式等场景下写入失败，不影响当前会话
@@ -125,8 +177,9 @@ function persistLibrary() {
 async function restoreAccess() {
   if (restoring.value) return
   const roots = getRoots()
-  if (roots.length === 0) {
-    notify('没有可恢复的文件夹，请重新导入')
+  const files = getStandaloneFiles()
+  if (roots.length === 0 && files.length === 0) {
+    notify('没有可恢复的文件，请重新导入')
     return
   }
 
@@ -136,15 +189,16 @@ async function restoreAccess() {
     for (const root of roots) {
       if (await ensureReadPermission(root)) granted += 1
     }
-    if (granted === 0) {
-      notify('未获得文件夹访问权限')
+    const fileCount = await restoreStandaloneHandles(files)
+    if (granted === 0 && fileCount === 0) {
+      notify('未获得文件访问权限')
       return
     }
     const count = await rebuildFileIndex(roots, library.tracks)
     library.setNeedsAccess(false)
-    notify(`已恢复 ${granted} 个文件夹、${count} 个文件`)
+    notify(`已恢复 ${granted} 个文件夹、${count + fileCount} 个文件`)
   } catch {
-    notify('恢复访问失败，请重新导入文件夹')
+    notify('恢复访问失败，请重新导入')
   } finally {
     restoring.value = false
   }
@@ -219,7 +273,7 @@ function requestDelete() {
   <section class="music-page">
     <div v-if="library.needsAccess" class="restore">
       <p class="restore-text">
-        已从本地缓存恢复 {{ library.trackCount }} 首歌曲。浏览器需要重新授权文件夹，才能播放。
+        已从本地缓存恢复 {{ library.trackCount }} 首歌曲。浏览器需要重新授权文件访问，才能播放。
       </p>
       <button class="btn" type="button" :disabled="restoring" @click="restoreAccess">
         {{ restoring ? '恢复中…' : '恢复访问' }}
@@ -418,12 +472,15 @@ function requestDelete() {
           <p class="page-desc">本地音乐优先。文件只在本机读取，不上传。</p>
         </div>
         <div class="head-actions">
-          <button class="btn btn--ghost" type="button" :disabled="scanning" @click="chooseFiles">
-            选择文件
-          </button>
-          <button class="btn" type="button" :disabled="scanning" @click="chooseFolder">
-            {{ scanning ? '扫描中…' : '导入文件夹' }}
-          </button>
+          <div class="import-wrap">
+            <button class="btn" type="button" :disabled="scanning" @click="menuOpen = !menuOpen">
+              {{ scanning ? '扫描中…' : '导入' }}
+            </button>
+            <div v-if="menuOpen" class="import-menu" @click.stop>
+              <button type="button" :disabled="scanning" @click="chooseFolder">导入文件夹</button>
+              <button type="button" :disabled="scanning" @click="chooseFiles">选择文件</button>
+            </div>
+          </div>
         </div>
       </header>
 
@@ -776,6 +833,33 @@ function requestDelete() {
   height: 32px;
   padding: 0 14px;
   font-size: 11px;
+}
+
+.import-wrap {
+  position: relative;
+}
+
+.import-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  min-width: 150px;
+  border: 1px solid var(--line);
+  background: #fff;
+  box-shadow: 0 10px 28px rgb(17 24 39 / 12%);
+}
+
+.import-menu button {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 12px;
+  text-align: left;
+}
+
+.import-menu button:hover {
+  background: var(--soft);
 }
 
 .local-head {

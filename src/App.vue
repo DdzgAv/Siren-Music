@@ -10,14 +10,17 @@ import AppNotice from '@/components/common/AppNotice.vue'
 import { usePlayerShortcuts } from '@/composables/usePlayerShortcuts'
 import { loadLibrarySnapshot } from '@/services/library-db'
 import { restoreRoots } from '@/sources/local/roots'
+import { restoreStandaloneFiles } from '@/sources/local/standalone'
 import { useLibraryStore } from '@/stores/library'
 import { usePlayerStore } from '@/stores/player'
 import { loadPlayerSnapshot } from '@/services/player-storage'
+import { useNotice } from '@/composables/useNotice'
 
 const route = useRoute()
 const immersive = computed(() => Boolean(route.meta.immersive))
 const library = useLibraryStore()
 const player = usePlayerStore()
+const { notify } = useNotice()
 
 usePlayerShortcuts()
 
@@ -45,7 +48,12 @@ onMounted(async () => {
     const snapshot = await loadLibrarySnapshot()
     if (!snapshot?.tracks?.length) return
     restoreRoots(snapshot.roots ?? [])
-    library.setRestored(snapshot.tracks)
+    restoreStandaloneFiles(snapshot.files ?? [])
+    const restorable = (snapshot.roots?.length ?? 0) + (snapshot.files?.length ?? 0)
+    library.setRestored(snapshot.tracks, restorable > 0)
+    if (restorable === 0) {
+      notify('曲库已恢复，但旧快照没有文件授权，请重新导入一次')
+    }
   } catch {
     // 首次启动或 IndexedDB 不可用时忽略
   }

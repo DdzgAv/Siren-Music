@@ -7,6 +7,8 @@ export interface PickedFileHandle {
   kind: 'file'
   name: string
   getFile(): Promise<File>
+  queryPermission?(options?: { mode?: 'read' | 'readwrite' }): Promise<PermissionState>
+  requestPermission?(options?: { mode?: 'read' | 'readwrite' }): Promise<PermissionState>
 }
 
 export interface PickedDirectoryHandle {

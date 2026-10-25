@@ -2,10 +2,20 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import type { Track } from '@/core/source/types'
 import type { PickedDirectoryHandle, PickedFileHandle } from '@/types/fs'
 import { clearFileIndex, getFileHandle } from '@/sources/local/file-index'
-import { ensureReadPermission, rebuildFileIndex } from '@/sources/local/restore'
+import {
+  ensureReadPermission,
+  rebuildFileIndex,
+  restoreStandaloneHandles,
+} from '@/sources/local/restore'
 
-function fileHandle(name: string): PickedFileHandle {
-  return { kind: 'file', name, getFile: async () => new File(['x'], name) }
+function fileHandle(name: string, permission: PermissionState = 'granted'): PickedFileHandle {
+  return {
+    kind: 'file',
+    name,
+    getFile: async () => new File(['x'], name),
+    queryPermission: async () => permission,
+    requestPermission: async () => permission,
+  }
 }
 
 function dir(
@@ -53,6 +63,18 @@ describe('restore helpers', () => {
       async *values() {},
     }
     expect(await ensureReadPermission(legacy)).toBe(false)
+  })
+
+  it('restores standalone file handles after permission', async () => {
+    const count = await restoreStandaloneHandles([fileHandle('standalone.flac')])
+    expect(count).toBe(1)
+    expect(getFileHandle('standalone.flac')).toBeDefined()
+  })
+
+  it('skips standalone files without permission', async () => {
+    const count = await restoreStandaloneHandles([fileHandle('denied.flac', 'denied')])
+    expect(count).toBe(0)
+    expect(getFileHandle('denied.flac')).toBeUndefined()
   })
 
   it('rebuilds the file index for tracks and lyrics', async () => {

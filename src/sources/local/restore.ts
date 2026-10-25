@@ -5,11 +5,27 @@ import { rememberFile } from './file-index'
 /**
  * 请求文件夹读取权限。query 已授权直接返回；否则触发浏览器授权弹窗（需用户手势）。
  */
-export async function ensureReadPermission(handle: PickedDirectoryHandle): Promise<boolean> {
+export async function ensureReadPermission(
+  handle: PickedDirectoryHandle | PickedFileHandle,
+): Promise<boolean> {
   if (!handle.queryPermission || !handle.requestPermission) return false
   const options = { mode: 'read' as const }
   if ((await handle.queryPermission(options)) === 'granted') return true
   return (await handle.requestPermission(options)) === 'granted'
+}
+
+/**
+ * 单文件导入：重新授权后把句柄按文件名放回索引。
+ * 返回成功恢复的文件数。
+ */
+export async function restoreStandaloneHandles(files: PickedFileHandle[]): Promise<number> {
+  let restored = 0
+  for (const handle of files) {
+    if (!(await ensureReadPermission(handle))) continue
+    rememberFile(handle.name, handle)
+    restored += 1
+  }
+  return restored
 }
 
 async function collectFiles(

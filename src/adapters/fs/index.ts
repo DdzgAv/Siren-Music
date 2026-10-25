@@ -1,4 +1,4 @@
-import type { DirectoryPicker, PickedDirectoryHandle } from '@/types/fs'
+import type { DirectoryPicker, PickedDirectoryHandle, PickedFileHandle } from '@/types/fs'
 
 function getPicker(): DirectoryPicker | undefined {
   if (typeof window === 'undefined') return undefined
@@ -23,6 +23,26 @@ export async function pickMusicDirectory(): Promise<PickedDirectoryHandle | null
  * 选择单个/多个音频文件（所有浏览器可用）。
  * 返回空数组表示用户取消。
  */
+type FilePickerWindow = Window & {
+  showOpenFilePicker?: (options?: { multiple?: boolean }) => Promise<PickedFileHandle[]>
+}
+
+/**
+ * Chrome/Edge：返回文件句柄，刷新后可以重新授权。
+ * 不支持时返回 null，调用方回退到 <input type=file>。
+ */
+export async function pickAudioFileHandles(): Promise<PickedFileHandle[] | null> {
+  const picker = (window as FilePickerWindow).showOpenFilePicker
+  if (!picker) return null
+
+  try {
+    return await picker({ multiple: true })
+  } catch (error) {
+    if ((error as DOMException)?.name === 'AbortError') return []
+    throw error
+  }
+}
+
 export function pickAudioFiles(): Promise<File[]> {
   return new Promise((resolve) => {
     const input = document.createElement('input')

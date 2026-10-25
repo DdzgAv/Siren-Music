@@ -62,10 +62,10 @@ export const useLibraryStore = defineStore('library', {
     setStatus(status: LibraryStatus) {
       this.status = status
     },
-    setRestored(tracks: Track[]) {
+    setRestored(tracks: Track[], needsAccess = true) {
       this.tracks = tracks
       this.status = 'ready'
-      this.needsAccess = true
+      this.needsAccess = needsAccess
     },
     setNeedsAccess(value: boolean) {
       this.needsAccess = value

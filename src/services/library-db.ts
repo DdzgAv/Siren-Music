@@ -1,9 +1,11 @@
 import type { Track } from '@/core/source/types'
-import type { PickedDirectoryHandle } from '@/types/fs'
+import type { PickedDirectoryHandle, PickedFileHandle } from '@/types/fs'
 
 export interface LibrarySnapshot {
   tracks: Track[]
   roots: PickedDirectoryHandle[]
+  /** 单文件导入的句柄（没有目录句柄时也能恢复） */
+  files?: PickedFileHandle[]
   savedAt: number
 }
 
