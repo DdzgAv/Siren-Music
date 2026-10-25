@@ -12,12 +12,13 @@ const videoDuration = ref(0)
 
 const start = ref(0)
 const videoStart = ref(0)
-const duration = ref(30)
+const videoEnd = ref(30)
 
 const track = computed(() => player.current)
 const trackId = computed(() => track.value?.id ?? '')
 const binding = computed(() => (trackId.value ? video.getBinding(trackId.value) : undefined))
 const url = computed(() => (trackId.value ? video.urlFor(trackId.value) : undefined))
+const songDuration = computed(() => player.duration || track.value?.duration || 0)
 
 watch(
   () => video.dialogOpen,
@@ -25,10 +26,15 @@ watch(
     if (!open) return
     start.value = Number(player.progress.toFixed(1))
     videoStart.value = 0
-    duration.value = 30
-    videoDuration.value = 0
+    videoEnd.value = Math.min(30, videoDuration.value || 30)
   },
 )
+
+watch(videoStart, (value) => {
+  if (videoEnd.value < value + 1) {
+    videoEnd.value = Math.min(videoDuration.value || value + 1, value + 1)
+  }
+})
 
 function pickFile() {
   fileInput.value?.click()
@@ -42,23 +48,26 @@ function onFile(event: Event) {
 }
 
 function onLoaded() {
-  videoDuration.value = previewEl.value?.duration ?? 0
+  const duration = previewEl.value?.duration ?? 0
+  videoDuration.value = duration
+  if (duration > 0) {
+    videoStart.value = 0
+    videoEnd.value = Math.min(30, duration)
+  }
 }
 
 function addSegment() {
   if (!track.value) return
   const from = Math.max(0, Number(start.value) || 0)
-  const length = Math.max(1, Number(duration.value) || 1)
   const videoFrom = Math.max(0, Number(videoStart.value) || 0)
+  const videoTo = Math.max(videoFrom + 1, Number(videoEnd.value) || videoFrom + 1)
+  const length = videoTo - videoFrom
 
   video.addSegment(track.value.id, {
     start: from,
     end: from + length,
     videoStart: videoFrom,
   })
-
-  start.value = Number((from + length).toFixed(1))
-  videoStart.value = Number((videoFrom + length).toFixed(1))
 }
 
 function removeSegment(index: number) {
@@ -121,20 +130,49 @@ function formatTime(seconds: number): string {
             <button class="link" type="button" @click="pickFile">重新选择</button>
           </div>
 
-          <div class="segment-form">
-            <label>
-              <span>歌曲起点（秒）</span>
-              <input v-model.number="start" type="number" min="0" step="0.1" />
-            </label>
-            <label>
-              <span>视频起点（秒）</span>
-              <input v-model.number="videoStart" type="number" min="0" step="0.1" />
-            </label>
-            <label>
-              <span>时长（秒）</span>
-              <input v-model.number="duration" type="number" min="1" step="1" />
-            </label>
-            <button class="btn" type="button" :disabled="!url" @click="addSegment">添加时间段</button>
+          <div class="timeline">
+            <div class="timeline-head">
+              <span class="timeline-label">视频插入点（歌曲时间轴）</span>
+              <span class="timeline-value">{{ formatTime(start) }}</span>
+            </div>
+            <input
+              v-model.number="start"
+              class="slider"
+              type="range"
+              min="0"
+              :max="songDuration || 0"
+              step="0.1"
+              aria-label="视频插入点"
+            />
+
+            <div class="timeline-head">
+              <span class="timeline-label">视频播放段（视频时间轴）</span>
+              <span class="timeline-value">
+                {{ formatTime(videoStart) }} – {{ formatTime(videoEnd) }}
+              </span>
+            </div>
+            <input
+              v-model.number="videoStart"
+              class="slider"
+              type="range"
+              min="0"
+              :max="videoDuration || 0"
+              step="0.1"
+              aria-label="视频起点"
+            />
+            <input
+              v-model.number="videoEnd"
+              class="slider"
+              type="range"
+              :min="videoStart"
+              :max="videoDuration || 0"
+              step="0.1"
+              aria-label="视频终点"
+            />
+
+            <button class="btn add" type="button" :disabled="!url" @click="addSegment">
+              添加该时间段
+            </button>
           </div>
 
           <ul v-if="binding?.segments.length" class="segments">
@@ -147,17 +185,12 @@ function formatTime(seconds: number): string {
               <button class="seg-remove" type="button" @click="removeSegment(index)">×</button>
             </li>
           </ul>
-          <p v-else class="empty">还没有时间段：设置起点和时长后点「添加时间段」</p>
+          <p v-else class="empty">还没有时间段：拖动上面的滑杆，再点「添加该时间段」</p>
         </div>
 
         <footer class="foot">
           <div class="foot-left">
-            <button
-              v-if="binding && url"
-              class="link"
-              type="button"
-              @click="toggleEnabled"
-            >
+            <button v-if="binding && url" class="link" type="button" @click="toggleEnabled">
               显示视频：{{ binding.enabled ? '开' : '关' }}
             </button>
             <button v-if="binding" class="link danger" type="button" @click="clearVideo">
@@ -194,7 +227,7 @@ function formatTime(seconds: number): string {
   display: flex;
   flex-direction: column;
   width: min(680px, 100%);
-  max-height: min(760px, calc(100vh - 48px));
+  max-height: min(780px, calc(100vh - 48px));
   border: 1px solid var(--line);
   background: var(--bg);
   box-shadow: 0 24px 64px rgb(17 24 39 / 18%);
@@ -249,7 +282,7 @@ function formatTime(seconds: number): string {
 
 .preview video {
   width: 100%;
-  max-height: 320px;
+  max-height: 300px;
 }
 
 .preview-empty {
@@ -298,38 +331,43 @@ function formatTime(seconds: number): string {
   color: var(--accent);
 }
 
-.segment-form {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
-  gap: 10px;
-  align-items: end;
-  padding: 6px 0 12px;
+.timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 0;
   border-top: 1px solid var(--line);
 }
 
-.segment-form label {
+.timeline-head {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 11px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 4px;
+}
+
+.timeline-label {
   color: var(--muted);
+  font-size: 11px;
 }
 
-.segment-form input {
+.timeline-value {
+  font-family: var(--font-display);
+  font-size: 11px;
+}
+
+.slider {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--ink);
+  cursor: pointer;
+}
+
+.add {
+  align-self: flex-start;
   height: 32px;
-  padding: 0 8px;
-  border: 1px solid var(--line);
-  outline: 0;
-  font-size: 12px;
-}
-
-.segment-form input:focus {
-  border-color: var(--ink);
-}
-
-.segment-form .btn {
-  height: 32px;
-  padding: 0 12px;
+  margin-top: 8px;
+  padding: 0 14px;
   font-size: 11px;
 }
 
@@ -388,5 +426,10 @@ function formatTime(seconds: number): string {
 .foot-left {
   display: flex;
   gap: 16px;
+}
+
+.btn:disabled {
+  cursor: default;
+  opacity: 0.45;
 }
 </style>
