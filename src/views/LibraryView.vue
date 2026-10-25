@@ -5,6 +5,9 @@ import { usePlayerStore } from '@/stores/player'
 import { usePlaylistStore } from '@/stores/playlist'
 import { isDirectoryPickerSupported, pickAudioFiles, pickMusicDirectory } from '@/adapters/fs'
 import { scanFiles, scanLocalDirectory } from '@/sources/local/scanner'
+import { saveLibrarySnapshot } from '@/services/library-db'
+import { getRoots } from '@/sources/local/roots'
+import { ensureReadPermission, rebuildFileIndex } from '@/sources/local/restore'
 import { useNotice } from '@/composables/useNotice'
 import TrackList from '@/components/library/TrackList.vue'
 import AddTracksDialog from '@/components/library/AddTracksDialog.vue'
@@ -26,6 +29,7 @@ const creating = ref(false)
 const newName = ref('')
 const addingTo = ref<string | null>(null)
 const confirmingDelete = ref(false)
+const restoring = ref(false)
 
 const tabs: Array<{ id: TabId; label: string }> = [
   { id: 'playlists', label: '歌单' },
@@ -77,6 +81,7 @@ async function chooseFolder() {
     })
 
     const added = library.addTracks(tracks)
+    persistLibrary()
     const skipped = Math.max(total - tracks.length, 0)
     notify(
       added > 0
@@ -99,10 +104,49 @@ async function chooseFiles() {
   try {
     const tracks = await scanFiles(files, (progress) => library.updateScan(progress))
     const added = library.addTracks(tracks)
+    persistLibrary()
     notify(added > 0 ? `已添加 ${added} 首歌曲` : '没有新的歌曲（可能已经导入过）')
   } catch {
     library.setStatus('idle')
     notify('解析文件失败，请重试')
+  }
+}
+
+function persistLibrary() {
+  void saveLibrarySnapshot({
+    tracks: library.tracks.map((track) => ({ ...track, coverUrl: undefined })),
+    roots: getRoots(),
+    savedAt: Date.now(),
+  }).catch(() => {
+    // 隐私模式等场景下写入失败，不影响当前会话
+  })
+}
+
+async function restoreAccess() {
+  if (restoring.value) return
+  const roots = getRoots()
+  if (roots.length === 0) {
+    notify('没有可恢复的文件夹，请重新导入')
+    return
+  }
+
+  restoring.value = true
+  try {
+    let granted = 0
+    for (const root of roots) {
+      if (await ensureReadPermission(root)) granted += 1
+    }
+    if (granted === 0) {
+      notify('未获得文件夹访问权限')
+      return
+    }
+    const count = await rebuildFileIndex(roots, library.tracks)
+    library.setNeedsAccess(false)
+    notify(`已恢复 ${granted} 个文件夹、${count} 个文件`)
+  } catch {
+    notify('恢复访问失败，请重新导入文件夹')
+  } finally {
+    restoring.value = false
   }
 }
 
@@ -173,6 +217,15 @@ function requestDelete() {
 
 <template>
   <section class="music-page">
+    <div v-if="library.needsAccess" class="restore">
+      <p class="restore-text">
+        已从本地缓存恢复 {{ library.trackCount }} 首歌曲。浏览器需要重新授权文件夹，才能播放。
+      </p>
+      <button class="btn" type="button" :disabled="restoring" @click="restoreAccess">
+        {{ restoring ? '恢复中…' : '恢复访问' }}
+      </button>
+    </div>
+
     <div class="tabs" role="tablist">
       <button
         v-for="item in tabs"
@@ -435,6 +488,23 @@ function requestDelete() {
   display: flex;
   flex-direction: column;
   min-height: calc(100vh - 76px - 150px);
+}
+
+.restore {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  background: var(--soft);
+}
+
+.restore-text {
+  margin: 0;
+  color: var(--steel);
+  font-size: 12px;
 }
 
 .tabs {

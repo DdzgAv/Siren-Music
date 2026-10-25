@@ -15,6 +15,8 @@ export const useLibraryStore = defineStore('library', {
     folders: [] as string[],
     status: 'idle' as LibraryStatus,
     progress: { total: 0, parsed: 0, current: '' } as ScanProgress,
+    /** 从缓存恢复后，需要用户重新授权文件夹才能播放 */
+    needsAccess: false,
   }),
 
   getters: {
@@ -59,6 +61,14 @@ export const useLibraryStore = defineStore('library', {
     },
     setStatus(status: LibraryStatus) {
       this.status = status
+    },
+    setRestored(tracks: Track[]) {
+      this.tracks = tracks
+      this.status = 'ready'
+      this.needsAccess = true
+    },
+    setNeedsAccess(value: boolean) {
+      this.needsAccess = value
     },
     addFolder(name: string) {
       if (!this.folders.includes(name)) this.folders.push(name)

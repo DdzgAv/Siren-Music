@@ -13,6 +13,9 @@ export interface PickedDirectoryHandle {
   kind: 'directory'
   name: string
   values(): AsyncIterableIterator<PickedDirectoryHandle | PickedFileHandle>
+  /** File System Access API 的权限查询/申请（浏览器实现里存在） */
+  queryPermission?(options?: { mode?: 'read' | 'readwrite' }): Promise<PermissionState>
+  requestPermission?(options?: { mode?: 'read' | 'readwrite' }): Promise<PermissionState>
 }
 
 export type PickedEntry = PickedDirectoryHandle | PickedFileHandle

@@ -49,3 +49,4 @@
 | [M5-01 歌词](M5-01-lyrics.md) | M5 | 已完成 |
 | [M6-01 视频时间轴同步](M6-01-video-sync.md) | M6 | 已完成 |
 | [M7-01 在线音源 BFF](M7-01-http-source.md) | M7 | 已完成 |
+| [M8-01 曲库持久化](M8-01-persistence.md) | M8 | 已完成 |

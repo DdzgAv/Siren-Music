@@ -3,6 +3,7 @@ import type { PickedDirectoryHandle, PickedFileHandle } from '@/types/fs'
 import { parseTrackMetadata } from '@/services/metadata'
 import { buildTrackId, getExtension, isSupportedAudio, stripExtension } from './audio-file'
 import { rememberFile } from './file-index'
+import { rememberRoot } from './roots'
 
 const PARSE_CONCURRENCY = 4
 
@@ -53,6 +54,7 @@ export async function scanLocalDirectory(
   options: ScanOptions = {},
 ): Promise<Track[]> {
   const { recursive = true, onProgress, signal } = options
+  rememberRoot(root)
   const files: FoundFile[] = []
 
   await collectFiles(root, '', files, recursive, signal)
