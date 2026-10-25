@@ -1,10 +1,9 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted } from 'vue'
-import { RouterView } from 'vue-router'
+import { computed, onBeforeUnmount, onMounted } from 'vue'
+import { RouterView, useRoute } from 'vue-router'
 import TopBar from '@/components/layout/TopBar.vue'
 import PlayerBar from '@/components/layout/PlayerBar.vue'
 import QueuePanel from '@/components/player/QueuePanel.vue'
-import LyricsView from '@/components/player/LyricsView.vue'
 import VideoLayer from '@/components/player/VideoLayer.vue'
 import VideoDialog from '@/components/player/VideoDialog.vue'
 import AppNotice from '@/components/common/AppNotice.vue'
@@ -15,6 +14,8 @@ import { useLibraryStore } from '@/stores/library'
 import { usePlayerStore } from '@/stores/player'
 import { loadPlayerSnapshot } from '@/services/player-storage'
 
+const route = useRoute()
+const isNowPlaying = computed(() => route.name === 'now-playing')
 const library = useLibraryStore()
 const player = usePlayerStore()
 
@@ -54,12 +55,11 @@ onMounted(async () => {
 <template>
   <div class="app-shell">
     <TopBar />
-    <main class="app-main">
+    <main class="app-main" :class="{ 'is-now-playing': isNowPlaying }">
       <RouterView />
     </main>
-    <PlayerBar />
+    <PlayerBar v-if="!isNowPlaying" />
     <QueuePanel />
-    <LyricsView />
     <VideoLayer />
     <VideoDialog />
     <AppNotice />

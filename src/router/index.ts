@@ -10,6 +10,11 @@ const router = createRouter({
       component: () => import('@/views/LibraryView.vue'),
     },
     {
+      path: '/now-playing',
+      name: 'now-playing',
+      component: () => import('@/views/NowPlayingView.vue'),
+    },
+    {
       path: '/search',
       name: 'search',
       component: () => import('@/views/SearchView.vue'),

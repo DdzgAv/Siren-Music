@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { usePlayerStore } from '@/stores/player'
 import { usePlaylistStore } from '@/stores/playlist'
 import { useVideoStore } from '@/stores/video'
@@ -7,6 +8,7 @@ import { useNotice } from '@/composables/useNotice'
 import { findActiveLine } from '@/core/lyrics/parse'
 import { formatDuration } from '@/utils/format'
 
+const router = useRouter()
 const player = usePlayerStore()
 const playlist = usePlaylistStore()
 const video = useVideoStore()
@@ -57,17 +59,8 @@ function scrollToActive(behavior: 'auto' | 'smooth' = 'smooth') {
 }
 
 watch(activeIndex, () => {
-  if (player.lyricsOpen) scrollToActive(player.seeking ? 'auto' : 'smooth')
+  scrollToActive(player.seeking ? 'auto' : 'smooth')
 })
-
-watch(
-  () => player.lyricsOpen,
-  async (open) => {
-    if (!open) return
-    await nextTick()
-    scrollToActive('auto')
-  },
-)
 
 watch(
   () => player.lyrics,
@@ -99,20 +92,29 @@ function toggleFavorite() {
   notify(isFavorite.value ? '已加入收藏' : '已取消收藏')
 }
 
-function onKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape' && player.lyricsOpen) player.toggleLyrics()
+function close() {
+  if (window.history.state?.back) router.back()
+  else void router.push('/library')
 }
 
-onMounted(() => window.addEventListener('keydown', onKeydown))
+function onKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape') close()
+}
+
+onMounted(async () => {
+  window.addEventListener('keydown', onKeydown)
+  await nextTick()
+  scrollToActive('auto')
+})
+
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
-  <Transition name="lyrics">
-    <section v-if="player.lyricsOpen" class="lyrics-page">
+  <section class="lyrics-page">
       <header class="ly-head">
         <span class="ly-label">LYRICS</span>
-        <button class="ly-close" type="button" aria-label="关闭歌词" @click="player.toggleLyrics()">
+        <button class="ly-close" type="button" aria-label="关闭歌词" @click="close">
           ×
         </button>
       </header>
@@ -272,20 +274,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           </div>
         </div>
       </div>
-    </section>
-  </Transition>
+  </section>
 </template>
 
 <style scoped>
 .lyrics-page {
-  position: fixed;
-  top: 76px;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 24;
   display: flex;
   flex-direction: column;
+  height: calc(100vh - 76px);
+  overflow: hidden;
   background: var(--bg);
 }
 
@@ -293,7 +290,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 6px 28px 0;
+  padding: 6px 40px 0;
 }
 
 .ly-label {
@@ -321,7 +318,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   gap: 28px;
   flex: 1;
   min-height: 0;
-  padding: 10px 40px 120px;
+  padding: 10px 40px 24px;
 }
 
 .ly-panel {
@@ -665,21 +662,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   font-size: 11px;
 }
 
-.lyrics-enter-active,
-.lyrics-leave-active {
-  transition: opacity 0.2s ease;
-}
-
-.lyrics-enter-from,
-.lyrics-leave-to {
-  opacity: 0;
-}
-
 @media (max-width: 1100px) {
   .ly-body {
     grid-template-columns: 280px 40px minmax(0, 1fr);
     gap: 18px;
-    padding: 10px 24px 120px;
+    padding: 10px 24px 24px;
   }
 
   .cover-frame {

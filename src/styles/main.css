@@ -75,6 +75,10 @@ input {
   padding: 12px 40px 150px;
 }
 
+.app-main.is-now-playing {
+  padding: 0;
+}
+
 .page-label {
   display: inline-flex;
   align-items: center;

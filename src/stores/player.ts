@@ -40,7 +40,6 @@ export const usePlayerStore = defineStore('player', {
     queueOpen: false,
     failures: 0,
     lyrics: [] as LyricLine[],
-    lyricsOpen: false,
     seeking: false,
     /** 音频是否已经装载（刷新恢复后为 false） */
     audioReady: false,
@@ -276,10 +275,6 @@ export const usePlayerStore = defineStore('player', {
       this.queueOpen = !this.queueOpen
     },
 
-    toggleLyrics() {
-      this.lyricsOpen = !this.lyricsOpen
-    },
-
     async loadLyrics(track: Track) {
       const token = ++lyricToken
       this.lyrics = []
@@ -316,7 +311,6 @@ export const usePlayerStore = defineStore('player', {
       const text = await file.text()
       const lines = parseLrc(text)
       this.lyrics = lines
-      this.lyricsOpen = true
       useNotice().notify(
         lines.length > 0 ? `已导入 ${lines.length} 行歌词` : '这个文件里没有可解析的歌词',
       )
@@ -423,7 +417,6 @@ export const usePlayerStore = defineStore('player', {
       this.progress = 0
       this.duration = 0
       this.lyrics = []
-      this.lyricsOpen = false
       this.audioReady = false
       this.pendingSeek = 0
       clearPlayerSnapshot()

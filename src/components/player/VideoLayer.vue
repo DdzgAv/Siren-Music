@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { needsCorrection, resolveVideoTime } from '@/core/player/video'
 import { usePlayerStore } from '@/stores/player'
 import { useVideoStore } from '@/stores/video'
 
+const route = useRoute()
 const player = usePlayerStore()
 const video = useVideoStore()
 const videoEl = ref<HTMLVideoElement | null>(null)
@@ -14,6 +16,7 @@ const url = computed(() => (trackId.value ? video.urlFor(trackId.value) : undefi
 const resolution = computed(() =>
   binding.value ? resolveVideoTime(binding.value.segments, player.progress) : { active: false, videoTime: 0 },
 )
+const fullBleed = computed(() => route.name === 'now-playing')
 const visible = computed(() =>
   Boolean(binding.value?.enabled && url.value && resolution.value.active),
 )
@@ -60,7 +63,7 @@ onBeforeUnmount(() => {
 
 <template>
   <Transition name="video">
-    <section v-if="visible" class="video-layer">
+    <section v-if="visible" class="video-layer" :class="{ 'is-full': fullBleed }">
       <video ref="videoEl" :src="url" muted playsinline preload="auto"></video>
       <div class="video-bar">
         <span class="video-label">MUSIC VIDEO</span>
@@ -80,6 +83,10 @@ onBeforeUnmount(() => {
   left: 0;
   z-index: 18;
   background: #000;
+}
+
+.video-layer.is-full {
+  bottom: 0;
 }
 
 .video-layer video {

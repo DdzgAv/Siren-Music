@@ -44,6 +44,5 @@ describe('player lyrics', () => {
     await store.importLyrics(new File(['[00:02.00]手动导入'], 'x.lrc', { type: 'text/plain' }))
 
     expect(store.lyrics).toHaveLength(1)
-    expect(store.lyricsOpen).toBe(true)
   })
 })

@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useRouter } from 'vue-router'
 import { usePlayerStore } from '@/stores/player'
 import { usePlaylistStore } from '@/stores/playlist'
 import { useNotice } from '@/composables/useNotice'
 
+const router = useRouter()
 const player = usePlayerStore()
 const playlist = usePlaylistStore()
 const { notify } = useNotice()
@@ -43,7 +45,7 @@ function toggleFavorite() {
 
 function openLyrics() {
   if (!player.current) return
-  if (!player.lyricsOpen) player.toggleLyrics()
+  void router.push('/now-playing')
 }
 </script>
 
