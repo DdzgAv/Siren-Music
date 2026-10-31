@@ -6,19 +6,31 @@
 
 ## 快速开始
 
+完整服务（酷狗 API + BFF + 前端）一条命令：
+
 ```bash
 pnpm install
-pnpm dev        # http://localhost:8080
+pnpm start:all
 ```
 
-> 没有 pnpm？`npm i -g pnpm`，或临时 `npx pnpm install`。
-> 8080 被占用时：`pnpm dev --port 8081`。
+然后打开 **http://localhost:8080**。
+
+```bash
+pnpm status:all   # 看三个服务是否在跑
+pnpm stop:all     # 全部停止
+```
+
+> 如果只想跑本地曲库（不要在线音源）：`pnpm dev`。
+> 服务日志在 `.run/`，端口分别是 3000 / 8787 / 8080。
 
 ## 脚本
 
 | 命令 | 作用 |
 |---|---|
-| `pnpm dev` | 开发服务器（8080） |
+| `pnpm start:all` | 一键启动酷狗 API + BFF + 前端 |
+| `pnpm stop:all` | 停止三个服务 |
+| `pnpm status:all` | 查看端口与 BFF 健康状态 |
+| `pnpm dev` | 只启动前端（8080） |
 | `pnpm build` | 类型检查 + 生产构建 |
 | `pnpm preview` | 预览构建产物 |
 | `pnpm typecheck` | vue-tsc |
@@ -27,19 +39,34 @@ pnpm dev        # http://localhost:8080
 | `pnpm format` | Prettier |
 | `pnpm server` | 启动 BFF（:8787，在线音源用） |
 
-## 在线音源（可选）
+## 在线音源
 
-在线搜索需要两个本地服务：
+在线搜索需要 KuGouMusicApi 和 BFF。`pnpm start:all` 会自动拉起它们。
+
+第一次使用需要准备 KuGouMusicApi：
 
 ```bash
-# 1) 酷狗 API（单独 clone https://github.com/MakcRe/KuGouMusicApi，默认 3000 端口）
-cd KuGouMusicApi && npm run dev
+git clone https://github.com/MakcRe/KuGouMusicApi.git ~/Desktop/KuGouMusicApi
+cd ~/Desktop/KuGouMusicApi
+pnpm install --prod
+cp .env.example .env
+# 编辑 .env：platform=lite，并填固定的 GUID / DEV / MAC / WEBGL
+```
 
-# 2) BFF（本项目，8787）
-pnpm server
+如果 KuGouMusicApi 不在 `~/Desktop/KuGouMusicApi`，用：
 
-# 3) 前端
-pnpm dev
+```bash
+KUGOU_API_DIR=/你的路径/KuGouMusicApi pnpm start:all
+```
+
+设备标识建议固定，否则扫码登录容易失败：
+
+```ini
+platform='lite'
+KUGOU_API_GUID='3f2e8a9c-1b2d-4c5e-8f90-123456789abc'
+KUGOU_API_DEV='a1b2c3d4e5'
+KUGOU_API_MAC='AA:BB:CC:DD:EE:FF'
+KUGOU_API_WEBGL='9655615838832711846'
 ```
 
 - 顶部 SEARCH 输入关键词回车 → 在线结果页（歌手圆圈 + 歌曲分页）
@@ -48,7 +75,6 @@ pnpm dev
 - 登录态持久化在 `server/.session.json`（已 gitignore），重启 BFF 不用重扫
 - 在线歌曲的歌词由 BFF 代理酷狗歌词接口，自动加载
 - 搜索返回歌手列表，点圆圈选中歌手并加载其歌曲；歌曲支持「加载更多」
-- 登录态只保存在 BFF 内存，刷新页面/重启 BFF 会失效
 - 不想启用在线源：`VITE_ENABLE_ONLINE=false pnpm dev`
 
 ## 目录

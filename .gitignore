@@ -17,3 +17,5 @@ src/assets/fonts/*
 !.vscode/extensions.json
 .idea
 server/.session.json
+
+.run/

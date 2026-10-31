@@ -14,7 +14,10 @@
     "test:watch": "vitest",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "server": "node --env-file-if-exists=server/.env server/index.mjs"
+    "server": "node --env-file-if-exists=server/.env server/index.mjs",
+    "start:all": "bash scripts/dev-all.sh",
+    "stop:all": "bash scripts/stop-all.sh",
+    "status:all": "bash scripts/status-all.sh"
   },
   "dependencies": {
     "music-metadata": "^12.2.3",
