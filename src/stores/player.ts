@@ -151,6 +151,9 @@ export const usePlayerStore = defineStore('player', {
             if (error instanceof DOMException && error.name === 'NotAllowedError') {
               this.status = 'paused'
               useNotice().notify('浏览器拦截了自动播放，点一下播放键继续')
+            } else if (error instanceof DOMException && error.name === 'AbortError') {
+              // 切歌/暂停打断 play()，属于正常取消，不当作播放失败
+              this.status = 'paused'
             } else {
               throw error
             }

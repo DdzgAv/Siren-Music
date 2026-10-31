@@ -34,13 +34,7 @@ const seekPercent = computed(() =>
 const seekStyle = computed(() => ({
   background: `linear-gradient(to right, var(--ink) ${seekPercent.value}%, var(--line) ${seekPercent.value}%)`,
 }))
-const volume = computed({
-  get: () => Math.round(player.volume * 100),
-  set: (value: number) => player.setVolume(value / 100),
-})
-const volumeStyle = computed(() => ({
-  background: `linear-gradient(to right, var(--ink) ${volume.value}%, #fff ${volume.value}%)`,
-}))
+const isLocal = computed(() => player.current?.sourceId === 'local')
 
 function onSeek(event: Event) {
   player.seek(Number((event.target as HTMLInputElement).value))
@@ -181,20 +175,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             </button>
           </div>
 
-          <div class="volume-row">
-            <span class="vol-label">VOLUME</span>
-            <input
-              v-model.number="volume"
-              type="range"
-              min="0"
-              max="100"
-              aria-label="音量"
-              :style="volumeStyle"
-            />
-            <span class="vol-value">{{ volume }}</span>
-          </div>
-
-          <button class="import" type="button" @click="pickFile">导入 LRC</button>
           <input ref="fileInput" type="file" accept=".lrc,.txt,text/plain" hidden @change="onFile" />
         </aside>
 
@@ -249,6 +229,17 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
               <path d="M4 6h12M4 10h12M4 14h7" />
             </svg>
           </button>
+
+          <button
+            v-if="isLocal"
+            class="rail-btn lrc-import"
+            type="button"
+            aria-label="导入 LRC"
+            title="导入 LRC"
+            @click="pickFile"
+          >
+            <span class="rings" aria-hidden="true"><span></span></span>
+          </button>
         </nav>
 
         <div class="ly-main">
@@ -265,13 +256,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             <div class="ly-spacer" aria-hidden="true"></div>
           </div>
 
-          <div v-else class="ly-empty">
+          <div v-else-if="!isLocal" class="ly-empty">
             <p class="ly-empty-title">暂无歌词</p>
-            <p class="ly-empty-text">
-              把同名 <code>.lrc</code> 放在歌曲旁边，重新导入时会自动读取；也可以手动导入。
-            </p>
-            <button class="btn" type="button" @click="pickFile">导入 LRC 文件</button>
+            <p class="ly-empty-text">这首歌暂时没有歌词。</p>
           </div>
+
+          <div v-else class="ly-blank" aria-hidden="true"></div>
         </div>
       </div>
   </section>
@@ -490,46 +480,29 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   transform: scale(1.05);
 }
 
-.volume-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.vol-label {
-  font-family: var(--font-display);
-  font-size: 9px;
-  letter-spacing: 0.14em;
-  color: var(--muted);
-}
-
-.vol-value {
-  width: 18px;
-  font-family: var(--font-display);
-  font-size: 10px;
-  color: var(--muted);
-  text-align: right;
-}
-
-.volume-row input {
-  flex: 1;
-  height: 6px;
-  appearance: none;
+.rings {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
   border: 1px solid var(--ink);
+  border-radius: 50%;
 }
 
-.volume-row input::-webkit-slider-thumb {
-  width: 0;
-  height: 0;
-  appearance: none;
+.rings span {
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--ink);
+  border-radius: 50%;
 }
 
-.import {
-  width: fit-content;
-  margin-top: 14px;
-  padding: 4px 0;
-  border-bottom: 1px solid var(--ink);
-  font-size: 11px;
+.lrc-import {
+  margin-top: 2px;
+}
+
+.ly-blank {
+  flex: 1;
+  min-height: 0;
 }
 
 .rail {
