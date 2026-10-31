@@ -27,7 +27,6 @@ import NoneCanvas from '@/components/library/NoneCanvas.vue'
 import type { Track } from '@/core/source/types'
 
 type TabId = 'playlists' | 'favorites' | 'local'
-type SubTabId = 'created' | 'saved'
 type LocalView = 'all' | 'songs' | 'albums' | 'artists'
 
 const library = useLibraryStore()
@@ -37,7 +36,6 @@ const { notify } = useNotice()
 const supported = isDirectoryPickerSupported()
 
 const tab = ref<TabId>('playlists')
-const subTab = ref<SubTabId>('created')
 const selectedPlaylist = ref<string | null>(null)
 const creating = ref(false)
 const newName = ref('')
@@ -382,7 +380,6 @@ function confirmCreate() {
   const id = playlist.createPlaylist(newName.value)
   if (!id) return
   selectedPlaylist.value = id
-  subTab.value = 'created'
   newName.value = ''
   creating.value = false
 }
@@ -439,22 +436,7 @@ function requestDelete() {
       <div :key="tab" class="tab-panel">
         <template v-if="tab === 'playlists'">
       <div class="subtabs">
-        <button
-          class="subtab"
-          :class="{ 'is-active': subTab === 'created' }"
-          type="button"
-          @click="subTab = 'created'"
-        >
-          我创建的
-        </button>
-        <button
-          class="subtab"
-          :class="{ 'is-active': subTab === 'saved' }"
-          type="button"
-          @click="subTab = 'saved'"
-        >
-          我收藏的
-        </button>
+        <span class="subtabs-title">我创建的</span>
 
         <div class="new-playlist">
           <input
@@ -471,23 +453,10 @@ function requestDelete() {
         </div>
       </div>
 
-      <div class="playlist-layout">
-        <aside class="playlist-side">
+      <div class="playlist-layout" :class="{ 'is-blank': playlist.playlists.length === 0 }">
+        <aside v-if="playlist.playlists.length" class="playlist-side">
           <button
-            class="pl-item"
-            :class="{ 'is-active': selectedPlaylist === 'liked' }"
-            type="button"
-            @click="selectedPlaylist = 'liked'"
-          >
-            <span class="pl-cover liked">♥</span>
-            <span class="pl-info">
-              <span class="pl-name">我喜欢的音乐</span>
-              <span class="pl-count">{{ favorites.length }}首</span>
-            </span>
-          </button>
-
-          <button
-            v-for="item in subTab === 'created' ? playlist.playlists : []"
+            v-for="item in playlist.playlists"
             :key="item.id"
             class="pl-item"
             :class="{ 'is-active': selectedPlaylist === item.id }"
@@ -500,11 +469,6 @@ function requestDelete() {
               <span class="pl-count">{{ item.trackIds.length }}首</span>
             </span>
           </button>
-
-          <p v-if="subTab === 'created' && playlist.playlists.length === 0" class="pl-empty">
-            还没有创建歌单
-          </p>
-          <p v-if="subTab === 'saved'" class="pl-empty">还没有收藏歌单</p>
         </aside>
 
         <div v-if="!selectedPlaylist" class="canvas">
@@ -851,6 +815,12 @@ function requestDelete() {
   border: 1px solid var(--ink);
 }
 
+.subtabs-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
 .subtabs {
   display: flex;
   align-items: center;
@@ -891,6 +861,10 @@ function requestDelete() {
   border: 1px solid var(--ink);
   outline: 0;
   font-size: 11px;
+}
+
+.playlist-layout.is-blank {
+  display: block;
 }
 
 .playlist-layout {

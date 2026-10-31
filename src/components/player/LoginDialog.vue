@@ -61,20 +61,34 @@ async function poll() {
   }
 }
 
+const SERVICE_HINT = '登录服务未启动：请先运行 pnpm server，并确认 KuGouMusicApi 在 3000 端口。'
+
 async function start() {
   reset()
   loading.value = true
   try {
     const response = await fetch('/api/login/qr')
-    const data = (await response.json()) as { key?: string; image?: string; message?: string }
-    if (!response.ok || !data.key) throw new Error(data.message || '二维码生成失败')
+    const text = await response.text()
+    let data: { key?: string; image?: string; message?: string } = {}
+
+    if (text) {
+      try {
+        data = JSON.parse(text) as typeof data
+      } catch {
+        throw new Error(SERVICE_HINT)
+      }
+    }
+
+    if (!response.ok) throw new Error(data.message || SERVICE_HINT)
+    if (!data.key) throw new Error(data.message || '二维码生成失败')
 
     key.value = data.key
     image.value = data.image || ''
     message.value = '请用酷狗 App 扫码登录'
     timer = setInterval(poll, 1500)
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : '登录服务不可用'
+    const detail = cause instanceof Error ? cause.message : ''
+    error.value = /json|unexpected end/i.test(detail) || !detail ? SERVICE_HINT : detail
   } finally {
     loading.value = false
   }
@@ -118,6 +132,7 @@ onBeforeUnmount(stopPolling)
               </div>
             </Transition>
             <p class="message">{{ error || message || '准备中…' }}</p>
+            <button v-if="error" class="retry" type="button" @click="start">重试</button>
             <p class="tip">登录态只保存在本地 BFF，前端拿不到原始 cookie。</p>
           </div>
         </section>
@@ -326,6 +341,14 @@ onBeforeUnmount(stopPolling)
 .message {
   margin: 16px 0 4px;
   font-size: 13px;
+}
+
+.retry {
+  margin: 4px 0 0;
+  padding: 2px 0;
+  border-bottom: 1px solid var(--ink);
+  color: var(--ink);
+  font-size: 11px;
 }
 
 .tip {
