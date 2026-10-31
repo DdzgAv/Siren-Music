@@ -55,3 +55,4 @@
 | [M9-02 单文件导入持久化](M9-02-single-file-restore.md) | M9 | 已完成 |
 | [M9-03 歌曲左拉删除](M9-03-swipe-delete.md) | M9 | 已完成 |
 | [M9-04 封面持久化](M9-04-cover-persistence.md) | M9 | 已完成 |
+| [M10-01 原版动效与本地管理](M10-01-motion.md) | M10 | 已完成 |
