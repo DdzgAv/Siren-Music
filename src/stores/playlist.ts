@@ -94,11 +94,10 @@ export const usePlaylistStore = defineStore('playlist', {
       if (tracks.length) this.rememberTracks(tracks)
       const unique = [...new Set(trackIds)]
       const id = `pl_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
-      this.playlists.push({
+      this.playlists.unshift({
         id,
-        name: `合辑 ${this.playlists.length + 1}`,
+        name: '',
         trackIds: unique,
-        symbol: '合',
         favorite: false,
       })
       this.persist()
@@ -111,10 +110,7 @@ export const usePlaylistStore = defineStore('playlist', {
     ) {
       const target = this.playlists.find((item) => item.id === id)
       if (!target) return
-      if (patch.name !== undefined) {
-        const name = patch.name.trim()
-        if (name) target.name = name
-      }
+      if (patch.name !== undefined) target.name = patch.name.trim()
       if (patch.symbol !== undefined) target.symbol = patch.symbol.slice(0, 2)
       if (patch.coverUrl !== undefined) target.coverUrl = patch.coverUrl
       if (patch.favorite !== undefined) target.favorite = patch.favorite

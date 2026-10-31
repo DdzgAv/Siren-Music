@@ -40,15 +40,7 @@ const restoring = ref(false)
 const menuOpen = ref(false)
 const draggingTrack = ref<string | null>(null)
 const dragOverTrack = ref<string | null>(null)
-const editorId = ref<string | null>(null)
 const freshPlaylistId = ref<string | null>(null)
-const coverInput = ref<HTMLInputElement | null>(null)
-const editorDraft = ref({
-  name: '',
-  symbol: '',
-  coverUrl: '',
-  favorite: false,
-})
 const localView = ref<LocalView>('all')
 const localFilter = ref<{ type: 'album' | 'artist'; value: string } | null>(null)
 const scanToastVisible = ref(false)
@@ -84,9 +76,6 @@ const likedTracks = computed<Track[]>(() => {
 
 const likedPlaylists = computed(() => playlist.favoritePlaylists)
 
-const editorPlaylist = computed(() =>
-  editorId.value ? playlist.getPlaylist(editorId.value) : undefined,
-)
 
 const localViews: Array<{ id: LocalView; label: string }> = [
   { id: 'all', label: '全部' },
@@ -377,49 +366,12 @@ function removeLiked(track: Track) {
   playlist.toggleFavorite(track)
 }
 
-function openEditor(id: string) {
-  const target = playlist.getPlaylist(id)
-  if (!target) return
-  editorId.value = id
-  editorDraft.value = {
-    name: target.name,
-    symbol: target.symbol || '合',
-    coverUrl: target.coverUrl || '',
-    favorite: Boolean(target.favorite),
-  }
+function renamePlaylist(id: string, name: string) {
+  playlist.updatePlaylist(id, { name })
 }
 
-function closeEditor() {
-  editorId.value = null
-}
-
-function saveEditor() {
-  const id = editorId.value
-  if (!id) return
-  playlist.updatePlaylist(id, {
-    name: editorDraft.value.name,
-    symbol: editorDraft.value.symbol,
-    coverUrl: editorDraft.value.coverUrl,
-    favorite: editorDraft.value.favorite,
-  })
-  editorId.value = null
-  notify('歌单已更新')
-}
-
-function pickCover() {
-  coverInput.value?.click()
-}
-
-function onCoverChange(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
-  const reader = new FileReader()
-  reader.onload = () => {
-    editorDraft.value.coverUrl = String(reader.result || '')
-  }
-  reader.readAsDataURL(file)
-  input.value = ''
+function setPlaylistCover(id: string, coverUrl: string) {
+  playlist.updatePlaylist(id, { coverUrl })
 }
 
 function togglePlaylistFavorite(id: string) {
@@ -463,8 +415,7 @@ function onDrop(target: Track, event: DragEvent) {
   window.setTimeout(() => {
     if (freshPlaylistId.value === id) freshPlaylistId.value = null
   }, 900)
-  openEditor(id)
-  notify('已合并为新歌单，可以改名和换封面')
+  notify('已创建歌单，输入名称')
 }
 </script>
 
@@ -505,70 +456,45 @@ function onDrop(target: Track, event: DragEvent) {
             <NoneCanvas />
           </div>
 
-          <div v-else class="home">
-            <section v-if="player.queue.length" class="home-section">
-              <header class="home-head">
-                <div>
-                  <p class="page-label">NOW PLAYING</p>
-                  <h2 class="home-title">播放队列</h2>
-                </div>
-                <span class="home-count">{{ player.queue.length }} 首</span>
-              </header>
+          <div v-else class="home-grid">
+            <PlaylistCard
+              v-for="item in playlist.playlists"
+              :key="item.id"
+              :playlist="item"
+              :fresh="freshPlaylistId === item.id"
+              @play="playPlaylist"
+              @favorite="togglePlaylistFavorite"
+              @rename="renamePlaylist"
+              @cover="setPlaylistCover"
+            />
 
-              <div class="queue-grid">
-                <button
-                  v-for="(track, index) in player.queue"
-                  :key="track.id"
-                  class="queue-card"
-                  :class="{
-                    'is-active': index === player.index,
-                    'is-dragging': draggingTrack === track.id,
-                    'is-drop-target': dragOverTrack === track.id,
-                  }"
-                  type="button"
-                  draggable="true"
-                  @dragstart="onDragStart(track, $event)"
-                  @dragover="onDragOver(track, $event)"
-                  @dragleave="onDragLeave(track)"
-                  @drop="onDrop(track, $event)"
-                  @click="player.playAt(index)"
-                >
-                  <span class="queue-cover">
-                    <img v-if="track.coverUrl" :src="track.coverUrl" alt="" loading="lazy" />
-                    <span v-else>{{ track.format?.slice(0, 3).toUpperCase() || 'MUSIC' }}</span>
-                    <span v-if="index === player.index" class="queue-badge">PLAYING</span>
-                  </span>
-                  <span class="queue-info">
-                    <span class="queue-name">{{ track.title }}</span>
-                    <span class="queue-artist">{{ track.artist }}</span>
-                  </span>
-                </button>
-              </div>
-
-              <p class="home-hint">拖动一张封面到另一张上，可合并成歌单</p>
-            </section>
-
-            <section v-if="playlist.playlists.length" class="home-section">
-              <header class="home-head">
-                <div>
-                  <p class="page-label">PLAYLISTS</p>
-                  <h2 class="home-title">我的歌单</h2>
-                </div>
-                <span class="home-count">{{ playlist.playlists.length }} 个</span>
-              </header>
-
-              <div class="playlist-grid">
-                <PlaylistCard
-                  v-for="item in playlist.playlists"
-                  :key="item.id"
-                  :playlist="item"
-                  :fresh="freshPlaylistId === item.id"
-                  @play="playPlaylist"
-                  @favorite="togglePlaylistFavorite"
-                  @edit="openEditor"
-                />
-              </div>
-            </section>
+            <button
+              v-for="(track, index) in player.queue"
+              :key="track.id"
+              class="queue-card"
+              :class="{
+                'is-active': index === player.index,
+                'is-dragging': draggingTrack === track.id,
+                'is-drop-target': dragOverTrack === track.id,
+              }"
+              type="button"
+              draggable="true"
+              @dragstart="onDragStart(track, $event)"
+              @dragover="onDragOver(track, $event)"
+              @dragleave="onDragLeave(track)"
+              @drop="onDrop(track, $event)"
+              @click="player.playAt(index)"
+            >
+              <span class="queue-cover">
+                <img v-if="track.coverUrl" :src="track.coverUrl" alt="" loading="lazy" />
+                <span v-else>{{ track.format?.slice(0, 3).toUpperCase() || 'MUSIC' }}</span>
+                <span v-if="index === player.index" class="queue-badge">PLAYING</span>
+              </span>
+              <span class="queue-info">
+                <span class="queue-name">{{ track.title }}</span>
+                <span class="queue-artist">{{ track.artist }}</span>
+              </span>
+            </button>
           </div>
         </template>
 
@@ -639,7 +565,8 @@ function onDrop(target: Track, event: DragEvent) {
                   :playlist="item"
                   @play="playPlaylist"
                   @favorite="togglePlaylistFavorite"
-                  @edit="openEditor"
+                  @rename="renamePlaylist"
+                  @cover="setPlaylistCover"
                 />
               </div>
             </section>
@@ -833,62 +760,7 @@ function onDrop(target: Track, event: DragEvent) {
       </div>
     </Transition>
 
-    <Teleport to="body">
-      <div v-if="editorPlaylist" class="editor-overlay" @click.self="closeEditor">
-        <section class="editor" role="dialog" aria-modal="true">
-          <header class="editor-head">
-            <div>
-              <p class="page-label">PLAYLIST</p>
-              <h2 class="editor-title">编辑歌单</h2>
-            </div>
-            <button class="editor-close" type="button" aria-label="关闭" @click="closeEditor">×</button>
-          </header>
 
-          <div class="editor-body">
-            <button class="editor-cover" type="button" @click="pickCover">
-              <img v-if="editorDraft.coverUrl" :src="editorDraft.coverUrl" alt="" />
-              <span v-else>{{ editorDraft.symbol || '合' }}</span>
-              <span class="editor-cover-hint">换封面</span>
-            </button>
-
-            <div class="editor-fields">
-              <label class="editor-field">
-                <span>歌单名</span>
-                <input v-model="editorDraft.name" type="text" maxlength="24" />
-              </label>
-              <label class="editor-field">
-                <span>占位字符（最多 2 个）</span>
-                <input v-model="editorDraft.symbol" type="text" maxlength="2" />
-              </label>
-              <div class="editor-actions">
-                <button
-                  class="btn btn--ghost"
-                  type="button"
-                  :class="{ 'is-favorite': editorDraft.favorite }"
-                  @click="editorDraft.favorite = !editorDraft.favorite"
-                >
-                  ♥ {{ editorDraft.favorite ? '已收藏歌单' : '收藏歌单' }}
-                </button>
-                <button class="btn btn--ghost" type="button" @click="pickCover">▣ 选择图片</button>
-              </div>
-            </div>
-          </div>
-
-          <footer class="editor-foot">
-            <button class="btn btn--ghost" type="button" @click="closeEditor">取消</button>
-            <button class="btn" type="button" @click="saveEditor">保存</button>
-          </footer>
-
-          <input
-            ref="coverInput"
-            type="file"
-            accept="image/*"
-            hidden
-            @change="onCoverChange"
-          />
-        </section>
-      </div>
-    </Teleport>
   </section>
 </template>
 
@@ -1604,6 +1476,13 @@ function onDrop(target: Track, event: DragEvent) {
   color: var(--muted);
 }
 
+.home-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 24px 18px;
+  padding-top: 18px;
+}
+
 .queue-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
@@ -1723,155 +1602,26 @@ function onDrop(target: Track, event: DragEvent) {
   gap: 24px 18px;
 }
 
-.editor-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 70;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  background: rgb(17 24 39 / 35%);
-}
 
-.editor {
-  width: min(540px, 100%);
-  border: 1px solid var(--line);
-  background: var(--bg);
-  box-shadow: 0 24px 64px rgb(17 24 39 / 18%);
-}
 
-.editor-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  padding: 20px 20px 0;
-}
 
-.editor-title {
-  margin: 4px 0 0;
-  font-size: 18px;
-}
 
-.editor-close {
-  width: 28px;
-  height: 28px;
-  color: var(--muted);
-  font-size: 18px;
-  line-height: 1;
-}
 
-.editor-body {
-  display: flex;
-  gap: 22px;
-  padding: 18px 20px;
-}
 
-.editor-cover {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 160px;
-  height: 160px;
-  flex: 0 0 auto;
-  border: 1px solid var(--line);
-  background: var(--soft);
-  overflow: hidden;
-}
 
-.editor-cover img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
 
-.editor-cover > span:first-child {
-  font-family: var(--font-display);
-  font-size: 54px;
-  line-height: 1;
-  color: var(--steel);
-}
 
-.editor-cover-hint {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  padding: 4px 0;
-  background: rgb(17 24 39 / 72%);
-  color: #fff;
-  font-size: 9px;
-  text-align: center;
-  opacity: 0;
-  transition: opacity 0.15s ease;
-}
 
-.editor-cover:hover .editor-cover-hint {
-  opacity: 1;
-}
 
-.editor-fields {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-}
 
-.editor-field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 10px;
-  color: var(--muted);
-}
 
-.editor-field input {
-  height: 34px;
-  padding: 0 9px;
-  border: 1px solid var(--line);
-  outline: 0;
-  font-size: 12px;
-}
 
-.editor-field input:focus {
-  border-color: var(--ink);
-}
 
-.editor-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
 
-.editor-actions .btn {
-  height: 30px;
-  padding: 0 10px;
-  font-size: 10px;
-}
 
-.editor-actions .btn.is-favorite {
-  border-color: var(--accent);
-  color: var(--accent);
-}
 
-.editor-foot {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-  padding: 14px 20px;
-  border-top: 1px solid var(--line);
-}
 
 @media (max-width: 900px) {
-  .editor-body {
-    flex-direction: column;
-    align-items: center;
-  }
-
-  .editor-fields {
-    width: 100%;
-  }
-
   .queue-grid,
   .playlist-grid {
     grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));

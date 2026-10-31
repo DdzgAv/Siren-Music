@@ -82,7 +82,8 @@ describe('playlist store', () => {
     ]
     const id = store.mergeTracks(['a', 'b'], tracks)
     expect(store.getPlaylist(id)?.trackIds).toEqual(['a', 'b'])
-    expect(store.getPlaylist(id)?.symbol).toBe('合')
+    expect(store.getPlaylist(id)?.name).toBe('')
+    expect(store.getPlaylist(id)?.symbol).toBeUndefined()
     expect(store.trackCache.a?.title).toBe('A')
   })
 
