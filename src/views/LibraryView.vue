@@ -22,7 +22,7 @@ import {
 import { extractCoverDataUrl, withCoverDataUrls } from '@/services/cover-cache'
 import { useNotice } from '@/composables/useNotice'
 import TrackList from '@/components/library/TrackList.vue'
-import AddTracksDialog from '@/components/library/AddTracksDialog.vue'
+import PlaylistCard from '@/components/library/PlaylistCard.vue'
 import NoneCanvas from '@/components/library/NoneCanvas.vue'
 import type { Track } from '@/core/source/types'
 
@@ -36,19 +36,25 @@ const { notify } = useNotice()
 const supported = isDirectoryPickerSupported()
 
 const tab = ref<TabId>('playlists')
-const selectedPlaylist = ref<string | null>(null)
-const creating = ref(false)
-const newName = ref('')
-const addingTo = ref<string | null>(null)
-const confirmingDelete = ref(false)
 const restoring = ref(false)
 const menuOpen = ref(false)
+const draggingTrack = ref<string | null>(null)
+const dragOverTrack = ref<string | null>(null)
+const editorId = ref<string | null>(null)
+const freshPlaylistId = ref<string | null>(null)
+const coverInput = ref<HTMLInputElement | null>(null)
+const editorDraft = ref({
+  name: '',
+  symbol: '',
+  coverUrl: '',
+  favorite: false,
+})
 const localView = ref<LocalView>('all')
 const localFilter = ref<{ type: 'album' | 'artist'; value: string } | null>(null)
 const scanToastVisible = ref(false)
 
 const tabs: Array<{ id: TabId; label: string }> = [
-  { id: 'playlists', label: '歌单' },
+  { id: 'playlists', label: '首页' },
   { id: 'favorites', label: '收藏' },
   { id: 'local', label: '本地管理' },
 ]
@@ -59,12 +65,28 @@ const percent = computed(() => {
   return total > 0 ? Math.round((parsed / total) * 100) : 0
 })
 
-const activePlaylist = computed(() => {
-  if (!selectedPlaylist.value || selectedPlaylist.value === 'liked') return undefined
-  return playlist.getPlaylist(selectedPlaylist.value)
+const trackMap = computed(() => {
+  const map = new Map<string, Track>()
+  for (const track of library.tracks) map.set(track.id, track)
+  for (const [id, track] of Object.entries(playlist.favoriteTracks)) map.set(id, track)
+  for (const [id, track] of Object.entries(playlist.trackCache)) map.set(id, track)
+  return map
 })
 
-const favorites = computed(() => library.tracks.filter((track) => playlist.isFavorite(track.id)))
+const likedTracks = computed<Track[]>(() => {
+  const result: Track[] = []
+  for (const id of playlist.favorites) {
+    const track = trackMap.value.get(id)
+    if (track) result.push(track)
+  }
+  return result
+})
+
+const likedPlaylists = computed(() => playlist.favoritePlaylists)
+
+const editorPlaylist = computed(() =>
+  editorId.value ? playlist.getPlaylist(editorId.value) : undefined,
+)
 
 const localViews: Array<{ id: LocalView; label: string }> = [
   { id: 'all', label: '全部' },
@@ -113,17 +135,6 @@ const localTracks = computed(() => {
 
 const localTitle = computed(() => localFilter.value?.value ?? '全部歌曲')
 
-const visibleTracks = computed<Track[]>(() => {
-  if (selectedPlaylist.value === 'liked') return favorites.value
-  const target = activePlaylist.value
-  if (!target) return []
-  const map = new Map(library.tracks.map((track) => [track.id, track]))
-  return target.trackIds.map((id) => map.get(id)).filter((track): track is Track => Boolean(track))
-})
-
-const viewTitle = computed(() =>
-  selectedPlaylist.value === 'liked' ? '我喜欢的音乐' : (activePlaylist.value?.name ?? ''),
-)
 
 async function chooseFolder() {
   menuOpen.value = false
@@ -345,63 +356,115 @@ function deleteLocalTrack(index: number) {
   notify(`已从曲库移除「${track.title}」`)
 }
 
-function playVisible(index: number) {
-  void player.playQueue(visibleTracks.value, index)
+function playLiked(index: number) {
+  void player.playQueue(likedTracks.value, index)
 }
 
-function playFavorites(index: number) {
-  void player.playQueue(favorites.value, index)
-}
-
-function playAll() {
-  if (visibleTracks.value.length > 0) void player.playQueue(visibleTracks.value, 0)
-}
-
-function playAllFavorites() {
-  if (favorites.value.length > 0) void player.playQueue(favorites.value, 0)
-}
-
-function removeVisible(index: number) {
-  const track = visibleTracks.value[index]
-  if (!track) return
-  if (selectedPlaylist.value === 'liked') {
-    playlist.toggleFavorite(track.id)
+function playPlaylist(id: string) {
+  const target = playlist.getPlaylist(id)
+  if (!target) return
+  const tracks = target.trackIds
+    .map((trackId) => trackMap.value.get(trackId))
+    .filter((track): track is Track => Boolean(track))
+  if (tracks.length === 0) {
+    notify('这个歌单里还没有歌曲')
     return
   }
-  if (activePlaylist.value) playlist.removeTrack(activePlaylist.value.id, track.id)
+  void player.playQueue(tracks, 0)
 }
 
-function removeFavorite(index: number) {
-  const track = favorites.value[index]
-  if (track) playlist.toggleFavorite(track.id)
+function removeLiked(track: Track) {
+  playlist.toggleFavorite(track)
 }
 
-function confirmCreate() {
-  const id = playlist.createPlaylist(newName.value)
-  if (!id) return
-  selectedPlaylist.value = id
-  newName.value = ''
-  creating.value = false
-}
-
-function cancelCreate() {
-  creating.value = false
-  newName.value = ''
-}
-
-function requestDelete() {
-  const id = activePlaylist.value?.id
-  if (!id) return
-  if (!confirmingDelete.value) {
-    confirmingDelete.value = true
-    window.setTimeout(() => {
-      confirmingDelete.value = false
-    }, 2500)
-    return
+function openEditor(id: string) {
+  const target = playlist.getPlaylist(id)
+  if (!target) return
+  editorId.value = id
+  editorDraft.value = {
+    name: target.name,
+    symbol: target.symbol || '合',
+    coverUrl: target.coverUrl || '',
+    favorite: Boolean(target.favorite),
   }
-  playlist.removePlaylist(id)
-  selectedPlaylist.value = null
-  confirmingDelete.value = false
+}
+
+function closeEditor() {
+  editorId.value = null
+}
+
+function saveEditor() {
+  const id = editorId.value
+  if (!id) return
+  playlist.updatePlaylist(id, {
+    name: editorDraft.value.name,
+    symbol: editorDraft.value.symbol,
+    coverUrl: editorDraft.value.coverUrl,
+    favorite: editorDraft.value.favorite,
+  })
+  editorId.value = null
+  notify('歌单已更新')
+}
+
+function pickCover() {
+  coverInput.value?.click()
+}
+
+function onCoverChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  const reader = new FileReader()
+  reader.onload = () => {
+    editorDraft.value.coverUrl = String(reader.result || '')
+  }
+  reader.readAsDataURL(file)
+  input.value = ''
+}
+
+function togglePlaylistFavorite(id: string) {
+  playlist.togglePlaylistFavorite(id)
+}
+
+function resetDrag() {
+  draggingTrack.value = null
+  dragOverTrack.value = null
+}
+
+function onDragStart(track: Track, event: DragEvent) {
+  draggingTrack.value = track.id
+  dragOverTrack.value = null
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'copy'
+    event.dataTransfer.setData('text/plain', track.id)
+  }
+}
+
+function onDragOver(track: Track, event: DragEvent) {
+  if (!draggingTrack.value || draggingTrack.value === track.id) return
+  event.preventDefault()
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy'
+  dragOverTrack.value = track.id
+}
+
+function onDragLeave(track: Track) {
+  if (dragOverTrack.value === track.id) dragOverTrack.value = null
+}
+
+function onDrop(target: Track, event: DragEvent) {
+  event.preventDefault()
+  const sourceId = draggingTrack.value
+  const source = player.queue.find((track) => track.id === sourceId)
+  resetDrag()
+  if (!source || source.id === target.id) return
+
+  const id = playlist.mergeTracks([source.id, target.id], [source, target])
+  freshPlaylistId.value = id
+  window.setTimeout(() => {
+    if (freshPlaylistId.value === id) freshPlaylistId.value = null
+  }, 900)
+  openEditor(id)
+  notify('已合并为新歌单，可以改名和换封面')
 }
 </script>
 
@@ -435,133 +498,153 @@ function requestDelete() {
     <Transition name="page-zoom" mode="out-in">
       <div :key="tab" class="tab-panel">
         <template v-if="tab === 'playlists'">
-      <div class="subtabs">
-        <span class="subtabs-title">我创建的</span>
-
-        <div class="new-playlist">
-          <input
-            v-if="creating"
-            v-model="newName"
-            class="new-input"
-            type="text"
-            placeholder="歌单名称，回车创建"
-            autofocus
-            @keyup.enter="confirmCreate"
-            @keyup.esc="cancelCreate"
-          />
-          <button v-else class="new-btn" type="button" @click="creating = true">+ 新建歌单</button>
-        </div>
-      </div>
-
-      <div class="playlist-layout" :class="{ 'is-blank': playlist.playlists.length === 0 }">
-        <aside v-if="playlist.playlists.length" class="playlist-side">
-          <button
-            v-for="item in playlist.playlists"
-            :key="item.id"
-            class="pl-item"
-            :class="{ 'is-active': selectedPlaylist === item.id }"
-            type="button"
-            @click="selectedPlaylist = item.id"
+          <div
+            v-if="player.queue.length === 0 && playlist.playlists.length === 0"
+            class="canvas canvas--home"
           >
-            <span class="pl-cover">{{ item.name.slice(0, 1).toUpperCase() }}</span>
-            <span class="pl-info">
-              <span class="pl-name">{{ item.name }}</span>
-              <span class="pl-count">{{ item.trackIds.length }}首</span>
-            </span>
-          </button>
-        </aside>
+            <NoneCanvas />
+          </div>
 
-        <div v-if="!selectedPlaylist" class="canvas">
-          <NoneCanvas />
-        </div>
+          <div v-else class="home">
+            <section v-if="player.queue.length" class="home-section">
+              <header class="home-head">
+                <div>
+                  <p class="page-label">NOW PLAYING</p>
+                  <h2 class="home-title">播放队列</h2>
+                </div>
+                <span class="home-count">{{ player.queue.length }} 首</span>
+              </header>
 
-        <div v-else class="playlist-main">
-          <header class="pl-head">
+              <div class="queue-grid">
+                <button
+                  v-for="(track, index) in player.queue"
+                  :key="track.id"
+                  class="queue-card"
+                  :class="{
+                    'is-active': index === player.index,
+                    'is-dragging': draggingTrack === track.id,
+                    'is-drop-target': dragOverTrack === track.id,
+                  }"
+                  type="button"
+                  draggable="true"
+                  @dragstart="onDragStart(track, $event)"
+                  @dragover="onDragOver(track, $event)"
+                  @dragleave="onDragLeave(track)"
+                  @drop="onDrop(track, $event)"
+                  @click="player.playAt(index)"
+                >
+                  <span class="queue-cover">
+                    <img v-if="track.coverUrl" :src="track.coverUrl" alt="" loading="lazy" />
+                    <span v-else>{{ track.format?.slice(0, 3).toUpperCase() || 'MUSIC' }}</span>
+                    <span v-if="index === player.index" class="queue-badge">PLAYING</span>
+                  </span>
+                  <span class="queue-info">
+                    <span class="queue-name">{{ track.title }}</span>
+                    <span class="queue-artist">{{ track.artist }}</span>
+                  </span>
+                </button>
+              </div>
+
+              <p class="home-hint">拖动一张封面到另一张上，可合并成歌单</p>
+            </section>
+
+            <section v-if="playlist.playlists.length" class="home-section">
+              <header class="home-head">
+                <div>
+                  <p class="page-label">PLAYLISTS</p>
+                  <h2 class="home-title">我的歌单</h2>
+                </div>
+                <span class="home-count">{{ playlist.playlists.length }} 个</span>
+              </header>
+
+              <div class="playlist-grid">
+                <PlaylistCard
+                  v-for="item in playlist.playlists"
+                  :key="item.id"
+                  :playlist="item"
+                  :fresh="freshPlaylistId === item.id"
+                  @play="playPlaylist"
+                  @favorite="togglePlaylistFavorite"
+                  @edit="openEditor"
+                />
+              </div>
+            </section>
+          </div>
+        </template>
+
+        <template v-else-if="tab === 'favorites'">
+          <header class="pl-head pl-head--block">
             <div>
-              <p class="page-label">
-                {{ selectedPlaylist === 'liked' ? 'FAVORITES' : 'PLAYLIST' }}
+              <p class="page-label">FAVORITES</p>
+              <h2 class="pl-title">我的收藏</h2>
+              <p class="pl-sub">
+                {{ likedTracks.length }} 首歌曲 · {{ likedPlaylists.length }} 个歌单
               </p>
-              <h2 class="pl-title">{{ viewTitle }}</h2>
-              <p class="pl-sub">{{ visibleTracks.length }} 首歌曲</p>
-            </div>
-            <div class="pl-actions">
-              <button
-                class="btn btn--ghost"
-                type="button"
-                :disabled="visibleTracks.length === 0"
-                @click="playAll"
-              >
-                播放全部
-              </button>
-              <button
-                v-if="activePlaylist"
-                class="btn btn--ghost"
-                type="button"
-                @click="addingTo = activePlaylist.id"
-              >
-                添加歌曲
-              </button>
-              <button
-                v-if="activePlaylist"
-                class="btn btn--ghost"
-                type="button"
-                @click="requestDelete"
-              >
-                {{ confirmingDelete ? '确认删除' : '删除歌单' }}
-              </button>
             </div>
           </header>
 
-          <TrackList
-            v-if="visibleTracks.length"
-            :tracks="visibleTracks"
-            removable
-            swipe-delete
-            @play="playVisible"
-            @remove="removeVisible"
-            @delete="removeVisible"
-          />
-          <p v-else class="pl-empty pl-empty--main">
-            {{
-              selectedPlaylist === 'liked'
-                ? '还没有收藏歌曲：播放时点底部播放条的 ♡'
-                : '歌单是空的：点「添加歌曲」从曲库挑选'
-            }}
-          </p>
-        </div>
-      </div>
-    </template>
+          <div
+            v-if="likedTracks.length === 0 && likedPlaylists.length === 0"
+            class="canvas canvas--full"
+          >
+            <NoneCanvas />
+          </div>
 
-    <template v-else-if="tab === 'favorites'">
-      <header class="pl-head pl-head--block">
-        <div>
-          <p class="page-label">FAVORITES</p>
-          <h2 class="pl-title">我的收藏</h2>
-          <p class="pl-sub">{{ favorites.length }} 首歌曲</p>
-        </div>
-        <button
-          class="btn btn--ghost"
-          type="button"
-          :disabled="favorites.length === 0"
-          @click="playAllFavorites"
-        >
-          播放全部
-        </button>
-      </header>
+          <div v-else class="home">
+            <section v-if="likedTracks.length" class="home-section">
+              <header class="home-head">
+                <div>
+                  <p class="page-label">SONGS</p>
+                  <h2 class="home-title">收藏的歌曲</h2>
+                </div>
+                <span class="home-count">{{ likedTracks.length }} 首</span>
+              </header>
 
-      <TrackList
-        v-if="favorites.length"
-        :tracks="favorites"
-        removable
-        swipe-delete
-        @play="playFavorites"
-        @remove="removeFavorite"
-        @delete="removeFavorite"
-      />
-      <div v-else class="canvas canvas--full">
-        <NoneCanvas />
-      </div>
-    </template>
+              <div class="queue-grid">
+                <button
+                  v-for="(track, index) in likedTracks"
+                  :key="track.id"
+                  class="queue-card"
+                  type="button"
+                  @click="playLiked(index)"
+                >
+                  <span class="queue-cover">
+                    <img v-if="track.coverUrl" :src="track.coverUrl" alt="" loading="lazy" />
+                    <span v-else>{{ track.format?.slice(0, 3).toUpperCase() || 'MUSIC' }}</span>
+                  </span>
+                  <span class="queue-info">
+                    <span class="queue-name">{{ track.title }}</span>
+                    <span class="queue-artist">{{ track.artist }}</span>
+                  </span>
+                  <span class="liked-heart" role="button" aria-label="取消收藏" @click.stop="removeLiked(track)">
+                    ♥
+                  </span>
+                </button>
+              </div>
+            </section>
+
+            <section v-if="likedPlaylists.length" class="home-section">
+              <header class="home-head">
+                <div>
+                  <p class="page-label">PLAYLISTS</p>
+                  <h2 class="home-title">收藏的歌单</h2>
+                </div>
+                <span class="home-count">{{ likedPlaylists.length }} 个</span>
+              </header>
+
+              <div class="playlist-grid">
+                <PlaylistCard
+                  v-for="item in likedPlaylists"
+                  :key="item.id"
+                  :playlist="item"
+                  @play="playPlaylist"
+                  @favorite="togglePlaylistFavorite"
+                  @edit="openEditor"
+                />
+              </div>
+            </section>
+          </div>
+        </template>
 
     <template v-else>
       <header class="local-head">
@@ -750,7 +833,62 @@ function requestDelete() {
       </div>
     </Transition>
 
-    <AddTracksDialog :open="addingTo !== null" :playlist-id="addingTo" @close="addingTo = null" />
+    <Teleport to="body">
+      <div v-if="editorPlaylist" class="editor-overlay" @click.self="closeEditor">
+        <section class="editor" role="dialog" aria-modal="true">
+          <header class="editor-head">
+            <div>
+              <p class="page-label">PLAYLIST</p>
+              <h2 class="editor-title">编辑歌单</h2>
+            </div>
+            <button class="editor-close" type="button" aria-label="关闭" @click="closeEditor">×</button>
+          </header>
+
+          <div class="editor-body">
+            <button class="editor-cover" type="button" @click="pickCover">
+              <img v-if="editorDraft.coverUrl" :src="editorDraft.coverUrl" alt="" />
+              <span v-else>{{ editorDraft.symbol || '合' }}</span>
+              <span class="editor-cover-hint">换封面</span>
+            </button>
+
+            <div class="editor-fields">
+              <label class="editor-field">
+                <span>歌单名</span>
+                <input v-model="editorDraft.name" type="text" maxlength="24" />
+              </label>
+              <label class="editor-field">
+                <span>占位字符（最多 2 个）</span>
+                <input v-model="editorDraft.symbol" type="text" maxlength="2" />
+              </label>
+              <div class="editor-actions">
+                <button
+                  class="btn btn--ghost"
+                  type="button"
+                  :class="{ 'is-favorite': editorDraft.favorite }"
+                  @click="editorDraft.favorite = !editorDraft.favorite"
+                >
+                  ♥ {{ editorDraft.favorite ? '已收藏歌单' : '收藏歌单' }}
+                </button>
+                <button class="btn btn--ghost" type="button" @click="pickCover">▣ 选择图片</button>
+              </div>
+            </div>
+          </div>
+
+          <footer class="editor-foot">
+            <button class="btn btn--ghost" type="button" @click="closeEditor">取消</button>
+            <button class="btn" type="button" @click="saveEditor">保存</button>
+          </footer>
+
+          <input
+            ref="coverInput"
+            type="file"
+            accept="image/*"
+            hidden
+            @change="onCoverChange"
+          />
+        </section>
+      </div>
+    </Teleport>
   </section>
 </template>
 
@@ -1421,6 +1559,322 @@ function requestDelete() {
   .local-layout {
     grid-template-columns: 190px minmax(0, 1fr);
     gap: 20px;
+  }
+}
+
+.canvas--home {
+  min-height: calc(100vh - 260px);
+}
+
+.home {
+  display: flex;
+  flex-direction: column;
+  gap: 34px;
+  padding-top: 18px;
+}
+
+.home-section {
+  min-width: 0;
+}
+
+.home-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 14px;
+}
+
+.home-title {
+  margin: 2px 0 0;
+  font-size: 20px;
+  line-height: 1.3;
+}
+
+.home-count {
+  font-family: var(--font-display);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+}
+
+.home-hint {
+  margin: 14px 0 0;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.queue-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
+  gap: 24px 18px;
+}
+
+.queue-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  text-align: left;
+}
+
+.queue-cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  aspect-ratio: 1;
+  border: 1px solid var(--line);
+  background: var(--soft);
+  overflow: hidden;
+  transition:
+    border-color 0.15s ease,
+    transform 0.2s ease,
+    outline-color 0.15s ease;
+}
+
+.queue-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.queue-cover > span:not(.queue-badge) {
+  font-family: var(--font-display);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  color: var(--muted);
+}
+
+.queue-card:hover .queue-cover {
+  border-color: var(--ink);
+  transform: translateY(-2px);
+}
+
+.queue-card.is-active .queue-cover {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.queue-card.is-drop-target .queue-cover {
+  outline: 2px dashed var(--ink);
+  outline-offset: 3px;
+  transform: scale(1.06);
+}
+
+.queue-card.is-dragging {
+  opacity: 0.4;
+}
+
+.queue-badge {
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  padding: 2px 5px;
+  background: var(--ink);
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 8px;
+  letter-spacing: 0.1em;
+}
+
+.queue-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin-top: 8px;
+}
+
+.queue-name {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.queue-artist {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 10px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.liked-heart {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--line);
+  background: rgb(255 255 255 / 92%);
+  color: var(--accent);
+  font-size: 12px;
+  line-height: 1;
+}
+
+.playlist-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+  gap: 24px 18px;
+}
+
+.editor-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(17 24 39 / 35%);
+}
+
+.editor {
+  width: min(540px, 100%);
+  border: 1px solid var(--line);
+  background: var(--bg);
+  box-shadow: 0 24px 64px rgb(17 24 39 / 18%);
+}
+
+.editor-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 20px 20px 0;
+}
+
+.editor-title {
+  margin: 4px 0 0;
+  font-size: 18px;
+}
+
+.editor-close {
+  width: 28px;
+  height: 28px;
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+}
+
+.editor-body {
+  display: flex;
+  gap: 22px;
+  padding: 18px 20px;
+}
+
+.editor-cover {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 160px;
+  height: 160px;
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+  background: var(--soft);
+  overflow: hidden;
+}
+
+.editor-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.editor-cover > span:first-child {
+  font-family: var(--font-display);
+  font-size: 54px;
+  line-height: 1;
+  color: var(--steel);
+}
+
+.editor-cover-hint {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 4px 0;
+  background: rgb(17 24 39 / 72%);
+  color: #fff;
+  font-size: 9px;
+  text-align: center;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.editor-cover:hover .editor-cover-hint {
+  opacity: 1;
+}
+
+.editor-fields {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.editor-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.editor-field input {
+  height: 34px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  outline: 0;
+  font-size: 12px;
+}
+
+.editor-field input:focus {
+  border-color: var(--ink);
+}
+
+.editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.editor-actions .btn {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 10px;
+}
+
+.editor-actions .btn.is-favorite {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.editor-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 900px) {
+  .editor-body {
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .editor-fields {
+    width: 100%;
+  }
+
+  .queue-grid,
+  .playlist-grid {
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
   }
 }
 

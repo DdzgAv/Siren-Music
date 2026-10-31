@@ -39,7 +39,7 @@ function toggleFavorite() {
     return
   }
   const next = !isFavorite.value
-  playlist.toggleFavorite(player.current.id)
+  playlist.toggleFavorite(player.current)
   notify(next ? '已加入收藏' : '已取消收藏')
 }
 

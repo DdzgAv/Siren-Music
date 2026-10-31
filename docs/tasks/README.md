@@ -58,3 +58,4 @@
 | [M10-01 原版动效与本地管理](M10-01-motion.md) | M10 | 已完成 |
 | [M10-02 登录错误与首页空白](M10-02-home-login-fix.md) | M10 | 已完成 |
 | [M10-03 播放页操作精简](M10-03-now-playing-actions.md) | M10 | 已完成 |
+| [M11-01 首页重构与拖拽歌单](M11-01-home-refactor.md) | M11 | 已完成 |

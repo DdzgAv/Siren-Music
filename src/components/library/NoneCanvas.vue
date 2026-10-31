@@ -3,11 +3,6 @@
 
 <template>
   <div class="none-canvas">
-    <span class="corner c-tl"></span>
-    <span class="corner c-tr"></span>
-    <span class="corner c-bl"></span>
-    <span class="corner c-br"></span>
-
     <svg class="none-svg" viewBox="0 0 1000 600" preserveAspectRatio="none" aria-hidden="true">
       <line class="none-seg seg-a" x1="40" y1="540" x2="452" y2="322" pathLength="1" />
       <line class="none-seg seg-b" x1="548" y1="278" x2="960" y2="60" pathLength="1" />
@@ -25,40 +20,10 @@
   pointer-events: none;
 }
 
-.corner {
-  position: absolute;
-  width: 12px;
-  height: 12px;
-  border: 1px solid #cbd5e1;
-}
 
-.c-tl {
-  top: 0;
-  left: 0;
-  border-right: 0;
-  border-bottom: 0;
-}
 
-.c-tr {
-  top: 0;
-  right: 0;
-  border-left: 0;
-  border-bottom: 0;
-}
 
-.c-bl {
-  bottom: 0;
-  left: 0;
-  border-top: 0;
-  border-right: 0;
-}
 
-.c-br {
-  right: 0;
-  bottom: 0;
-  border-top: 0;
-  border-left: 0;
-}
 
 .none-svg {
   position: absolute;

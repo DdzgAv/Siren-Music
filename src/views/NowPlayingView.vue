@@ -82,7 +82,7 @@ async function onFile(event: Event) {
 
 function toggleFavorite() {
   if (!player.current) return
-  playlist.toggleFavorite(player.current.id)
+  playlist.toggleFavorite(player.current)
   notify(isFavorite.value ? '已加入收藏' : '已取消收藏')
 }
 
@@ -107,7 +107,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 <template>
   <section class="lyrics-page">
       <header class="ly-head">
-        <span class="ly-label">LYRICS</span>
         <button class="ly-close" type="button" aria-label="关闭歌词" @click="close">
           ×
         </button>
@@ -279,15 +278,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 .ly-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   padding: 14px 40px 0;
-}
-
-.ly-label {
-  font-family: var(--font-display);
-  font-size: 10px;
-  letter-spacing: 0.2em;
-  color: var(--muted);
 }
 
 .ly-close {
