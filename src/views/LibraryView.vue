@@ -26,7 +26,7 @@ import PlaylistCard from '@/components/library/PlaylistCard.vue'
 import NoneCanvas from '@/components/library/NoneCanvas.vue'
 import type { Track } from '@/core/source/types'
 
-type TabId = 'playlists' | 'favorites' | 'local'
+type TabId = 'home' | 'playlists' | 'favorites' | 'local'
 type LocalView = 'all' | 'songs' | 'albums' | 'artists'
 
 const library = useLibraryStore()
@@ -35,7 +35,7 @@ const playlist = usePlaylistStore()
 const { notify } = useNotice()
 const supported = isDirectoryPickerSupported()
 
-const tab = ref<TabId>('playlists')
+const tab = ref<TabId>('home')
 const restoring = ref(false)
 const menuOpen = ref(false)
 const draggingTrack = ref<string | null>(null)
@@ -46,7 +46,8 @@ const localFilter = ref<{ type: 'album' | 'artist'; value: string } | null>(null
 const scanToastVisible = ref(false)
 
 const tabs: Array<{ id: TabId; label: string }> = [
-  { id: 'playlists', label: '首页' },
+  { id: 'home', label: '首页' },
+  { id: 'playlists', label: '歌单' },
   { id: 'favorites', label: '收藏' },
   { id: 'local', label: '本地管理' },
 ]
@@ -411,6 +412,7 @@ function onDrop(target: Track, event: DragEvent) {
   if (!source || source.id === target.id) return
 
   const id = playlist.mergeTracks([source.id, target.id], [source, target])
+  tab.value = 'playlists'
   freshPlaylistId.value = id
   window.setTimeout(() => {
     if (freshPlaylistId.value === id) freshPlaylistId.value = null
@@ -448,26 +450,15 @@ function onDrop(target: Track, event: DragEvent) {
 
     <Transition name="page-zoom" mode="out-in">
       <div :key="tab" class="tab-panel">
-        <template v-if="tab === 'playlists'">
+        <template v-if="tab === 'home'">
           <div
-            v-if="player.queue.length === 0 && playlist.playlists.length === 0"
+            v-if="player.queue.length === 0"
             class="canvas canvas--home"
           >
             <NoneCanvas />
           </div>
 
           <div v-else class="home-grid">
-            <PlaylistCard
-              v-for="item in playlist.playlists"
-              :key="item.id"
-              :playlist="item"
-              :fresh="freshPlaylistId === item.id"
-              @play="playPlaylist"
-              @favorite="togglePlaylistFavorite"
-              @rename="renamePlaylist"
-              @cover="setPlaylistCover"
-            />
-
             <button
               v-for="(track, index) in player.queue"
               :key="track.id"
@@ -495,6 +486,33 @@ function onDrop(target: Track, event: DragEvent) {
                 <span class="queue-artist">{{ track.artist }}</span>
               </span>
             </button>
+          </div>
+        </template>
+
+        <template v-else-if="tab === 'playlists'">
+          <header class="pl-head pl-head--block">
+            <div>
+              <p class="page-label">PLAYLISTS</p>
+              <h2 class="pl-title">我的歌单</h2>
+              <p class="pl-sub">{{ playlist.playlists.length }} 个歌单</p>
+            </div>
+          </header>
+
+          <div v-if="playlist.playlists.length === 0" class="canvas canvas--full">
+            <NoneCanvas />
+          </div>
+
+          <div v-else class="playlist-grid">
+            <PlaylistCard
+              v-for="item in playlist.playlists"
+              :key="item.id"
+              :playlist="item"
+              :fresh="freshPlaylistId === item.id"
+              @play="playPlaylist"
+              @favorite="togglePlaylistFavorite"
+              @rename="renamePlaylist"
+              @cover="setPlaylistCover"
+            />
           </div>
         </template>
 
