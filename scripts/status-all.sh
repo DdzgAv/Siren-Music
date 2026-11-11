@@ -3,7 +3,7 @@ set -u
 
 check() {
   local name="$1" port="$2"
-  if lsof -ti ":$port" >/dev/null 2>&1; then
+  if lsof -nP -iTCP:"$port" -sTCP:LISTEN -ti >/dev/null 2>&1; then
     printf '%-16s %-6s %s\n' "$name" "$port" "运行中"
   else
     printf '%-16s %-6s %s\n' "$name" "$port" "未启动"

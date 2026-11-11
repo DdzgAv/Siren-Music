@@ -20,7 +20,7 @@ kill_pidfile() {
 kill_port() {
   local name="$1" port="$2"
   local pids
-  pids="$(lsof -ti ":$port" 2>/dev/null || true)"
+  pids="$(lsof -nP -iTCP:"$port" -sTCP:LISTEN -ti 2>/dev/null || true)"
   if [ -n "$pids" ]; then
     echo "$pids" | xargs kill 2>/dev/null || true
     echo "已停止 ${name}（端口 ${port}）"

@@ -9,7 +9,7 @@ mkdir -p "$RUN"
 info() { printf '\033[36m[dev-all]\033[0m %s\n' "$*"; }
 warn() { printf '\033[33m[dev-all]\033[0m %s\n' "$*"; }
 
-port_busy() { lsof -ti ":$1" >/dev/null 2>&1; }
+port_busy() { lsof -nP -iTCP:"$1" -sTCP:LISTEN -ti >/dev/null 2>&1; }
 
 wait_http() {
   local url="$1" tries=40
