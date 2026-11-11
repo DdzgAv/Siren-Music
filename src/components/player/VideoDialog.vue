@@ -7,8 +7,8 @@ const player = usePlayerStore()
 const video = useVideoStore()
 
 const fileInput = ref<HTMLInputElement | null>(null)
-const previewEl = ref<HTMLVideoElement | null>(null)
 const videoDuration = ref(0)
+const picking = ref(false)
 
 const start = ref(0)
 const videoStart = ref(0)
@@ -27,6 +27,7 @@ watch(
     start.value = Number(player.progress.toFixed(1))
     videoStart.value = 0
     videoEnd.value = Math.min(30, videoDuration.value || 30)
+    if (url.value) loadDuration(url.value)
   },
 )
 
@@ -37,23 +38,42 @@ watch(videoStart, (value) => {
 })
 
 function pickFile() {
-  fileInput.value?.click()
+  if (!track.value || picking.value) return
+  picking.value = true
+  window.setTimeout(() => {
+    fileInput.value?.click()
+  }, 140)
+  window.setTimeout(() => {
+    picking.value = false
+  }, 320)
+}
+
+function loadDuration(src: string) {
+  const probe = document.createElement('video')
+  probe.preload = 'metadata'
+  probe.src = src
+  probe.onloadedmetadata = () => {
+    const duration = Number.isFinite(probe.duration) ? probe.duration : 0
+    videoDuration.value = duration
+    if (duration > 0) {
+      videoStart.value = 0
+      videoEnd.value = Math.min(30, duration)
+    }
+    probe.removeAttribute('src')
+    probe.load()
+  }
+  probe.load()
 }
 
 function onFile(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
-  if (file && track.value) video.attachVideo(track.value.id, file)
-  input.value = ''
-}
-
-function onLoaded() {
-  const duration = previewEl.value?.duration ?? 0
-  videoDuration.value = duration
-  if (duration > 0) {
-    videoStart.value = 0
-    videoEnd.value = Math.min(30, duration)
+  if (file && track.value) {
+    video.attachVideo(track.value.id, file)
+    const src = video.urlFor(track.value.id)
+    if (src) loadDuration(src)
   }
+  input.value = ''
 }
 
 function addSegment() {
@@ -96,44 +116,28 @@ function formatTime(seconds: number): string {
     <div v-if="video.dialogOpen" class="overlay" @click.self="video.closeDialog()">
       <section class="dialog" role="dialog" aria-modal="true">
         <header class="head">
-          <div>
-            <p class="label">MUSIC VIDEO</p>
-            <h2 class="title">{{ track?.title ?? '未在播放' }}</h2>
+          <div class="head-copy">
+            <p class="label">添加视频</p>
+            <h2 class="title">ADD VIDEO FOR {{ track?.title ?? '未在播放' }}</h2>
             <p class="sub">{{ track?.artist ?? '先播放一首歌再绑定视频' }}</p>
           </div>
           <button class="close" type="button" aria-label="关闭" @click="video.closeDialog()">×</button>
         </header>
 
         <div class="body">
-          <div class="preview">
-            <video
-              v-if="url"
-              ref="previewEl"
-              :src="url"
-              controls
-              muted
-              playsinline
-              @loadedmetadata="onLoaded"
-            ></video>
-            <div v-else class="preview-empty">
-              <p>还没有绑定视频</p>
-              <button class="btn" type="button" :disabled="!track" @click="pickFile">
-                选择视频文件
-              </button>
-              <p class="hint">mp4 / webm 最稳；mkv 可能无法解码</p>
-            </div>
-          </div>
+          <button
+            class="picker"
+            :class="{ 'is-picking': picking }"
+            type="button"
+            :disabled="!track"
+            aria-label="选择本地视频"
+            @click="pickFile"
+          ></button>
 
-          <div v-if="url" class="file-row">
-            <span class="file-name">{{ binding?.fileName }}</span>
-            <span class="file-meta">{{ videoDuration ? formatTime(videoDuration) : '' }}</span>
-            <button class="link" type="button" @click="pickFile">重新选择</button>
-          </div>
-
-          <div class="timeline">
-            <div class="timeline-head">
-              <span class="timeline-label">视频插入点（歌曲时间轴）</span>
-              <span class="timeline-value">{{ formatTime(start) }}</span>
+          <div class="axis">
+            <div class="axis-head">
+              <span class="axis-label">视频插入点</span>
+              <span class="axis-time">{{ formatTime(start) }}</span>
             </div>
             <input
               v-model.number="start"
@@ -144,12 +148,16 @@ function formatTime(seconds: number): string {
               step="0.1"
               aria-label="视频插入点"
             />
+            <div class="axis-foot">
+              <span class="axis-chip">{{ formatTime(start) }}</span>
+              <span class="axis-caption">音频轴</span>
+            </div>
+          </div>
 
-            <div class="timeline-head">
-              <span class="timeline-label">视频播放段（视频时间轴）</span>
-              <span class="timeline-value">
-                {{ formatTime(videoStart) }} – {{ formatTime(videoEnd) }}
-              </span>
+          <div class="axis">
+            <div class="axis-head">
+              <span class="axis-label">视频播放段</span>
+              <span class="axis-time">{{ formatTime(videoStart) }} – {{ formatTime(videoEnd) }}</span>
             </div>
             <input
               v-model.number="videoStart"
@@ -169,11 +177,16 @@ function formatTime(seconds: number): string {
               step="0.1"
               aria-label="视频终点"
             />
-
-            <button class="btn add" type="button" :disabled="!url" @click="addSegment">
-              添加该时间段
-            </button>
+            <div class="axis-foot">
+              <span class="axis-chip">{{ formatTime(videoStart) }}</span>
+              <span class="axis-chip">{{ formatTime(videoEnd) }}</span>
+              <span class="axis-caption">视频轴</span>
+            </div>
           </div>
+
+          <button class="add" type="button" :disabled="!url" @click="addSegment">
+            添加该时间段
+          </button>
 
           <ul v-if="binding?.segments.length" class="segments">
             <li v-for="(segment, index) in binding.segments" :key="`${segment.start}-${index}`">
@@ -182,10 +195,12 @@ function formatTime(seconds: number): string {
               </span>
               <span class="seg-arrow">→</span>
               <span class="seg-video">视频 {{ formatTime(segment.videoStart) }}</span>
-              <button class="seg-remove" type="button" @click="removeSegment(index)">×</button>
+              <button class="seg-remove" type="button" aria-label="删除时间段" @click="removeSegment(index)">
+                ×
+              </button>
             </li>
           </ul>
-          <p v-else class="empty">还没有时间段：拖动上面的滑杆，再点「添加该时间段」</p>
+          <p v-else class="empty">选择视频后，拖动滑杆并添加时间段。</p>
         </div>
 
         <footer class="foot">
@@ -197,7 +212,7 @@ function formatTime(seconds: number): string {
               清除视频
             </button>
           </div>
-          <button class="btn btn--ghost" type="button" @click="video.closeDialog()">完成</button>
+          <button class="done" type="button" @click="video.closeDialog()">完成</button>
         </footer>
 
         <input
@@ -220,159 +235,197 @@ function formatTime(seconds: number): string {
   display: grid;
   place-items: center;
   padding: 24px;
-  background: rgb(17 24 39 / 35%);
+  background: rgb(0 0 0 / 72%);
 }
 
 .dialog {
+  position: relative;
   display: flex;
   flex-direction: column;
-  width: min(680px, 100%);
+  width: min(720px, 100%);
   max-height: min(780px, calc(100vh - 48px));
-  border: 1px solid var(--line);
-  background: var(--bg);
-  box-shadow: 0 24px 64px rgb(17 24 39 / 18%);
+  border: 1px solid #2c2c2c;
+  background: #111;
+  color: #f5f5f5;
+  box-shadow: 0 24px 64px rgb(0 0 0 / 45%);
 }
 
 .head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  padding: 20px 20px 0;
+  gap: 20px;
+  padding: 22px 24px 0;
+}
+
+.head-copy {
+  min-width: 0;
 }
 
 .label {
   margin: 0;
+  color: #8d8d8d;
   font-family: var(--font-display);
   font-size: 10px;
-  letter-spacing: 0.18em;
-  color: var(--muted);
+  letter-spacing: 0.2em;
 }
 
 .title {
-  margin: 4px 0 0;
+  margin: 6px 0 0;
+  overflow-wrap: anywhere;
+  color: #fff;
+  font-family: var(--font-display);
   font-size: 18px;
+  line-height: 1.35;
+  letter-spacing: 0.03em;
 }
 
 .sub {
-  margin: 2px 0 0;
-  color: var(--muted);
+  margin: 4px 0 0;
+  color: #777;
   font-size: 11px;
 }
 
 .close {
+  flex: none;
   width: 28px;
   height: 28px;
-  color: var(--muted);
-  font-size: 18px;
+  color: #fff;
+  font-size: 20px;
   line-height: 1;
 }
 
 .body {
-  padding: 16px 20px 8px;
+  padding: 18px 24px 10px;
   overflow-y: auto;
 }
 
-.preview {
-  display: grid;
-  place-items: center;
-  min-height: 220px;
-  border: 1px solid var(--line);
-  background: #000;
-}
-
-.preview video {
+.picker {
+  display: block;
   width: 100%;
-  max-height: 300px;
+  max-height: 260px;
+  aspect-ratio: 16 / 9;
+  border: 1px solid #262626;
+  background: #000;
+  cursor: pointer;
+  transition:
+    border-color 0.16s ease,
+    background 0.16s ease,
+    transform 0.12s ease;
 }
 
-.preview-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 32px;
-  color: #9ca3af;
-  font-size: 12px;
+.picker:hover:not(:disabled) {
+  border-color: #fff;
+  background: #050505;
 }
 
-.hint {
-  margin: 0;
-  color: #6b7280;
-  font-size: 11px;
+.picker:focus-visible {
+  outline: 1px solid #fff;
+  outline-offset: 3px;
 }
 
-.file-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 0;
-  font-size: 11px;
+.picker.is-picking {
+  border-color: #fff;
+  box-shadow: inset 0 0 0 1px #fff;
+  animation: picker-press 0.24s ease;
 }
 
-.file-name {
-  flex: 1;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+.picker:disabled {
+  cursor: default;
 }
 
-.file-meta {
-  color: var(--muted);
+@keyframes picker-press {
+  0% {
+    transform: scale(1);
+  }
+
+  45% {
+    transform: scale(0.985);
+    background: #232323;
+  }
+
+  100% {
+    transform: scale(1);
+  }
 }
 
-.link {
-  padding: 2px 0;
-  border-bottom: 1px solid var(--ink);
-  font-size: 11px;
+.axis {
+  margin-top: 18px;
 }
 
-.link.danger {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.timeline {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 12px 0;
-  border-top: 1px solid var(--line);
-}
-
-.timeline-head {
+.axis-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 4px;
+  gap: 12px;
 }
 
-.timeline-label {
-  color: var(--muted);
+.axis-label {
+  color: #ddd;
   font-size: 11px;
 }
 
-.timeline-value {
+.axis-time {
+  color: #aaa;
   font-family: var(--font-display);
   font-size: 11px;
 }
 
 .slider {
   width: 100%;
-  height: 6px;
-  accent-color: var(--ink);
+  height: 4px;
+  margin: 8px 0 4px;
+  accent-color: #fff;
   cursor: pointer;
 }
 
+.axis-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.axis-chip {
+  min-width: 48px;
+  padding: 2px 6px;
+  border: 1px solid #2c2c2c;
+  background: #000;
+  color: #fff;
+  font-family: var(--font-display);
+  font-size: 10px;
+  text-align: center;
+}
+
+.axis-caption {
+  color: #6f6f6f;
+  font-size: 10px;
+}
+
 .add {
-  align-self: flex-start;
-  height: 32px;
-  margin-top: 8px;
-  padding: 0 14px;
-  font-size: 11px;
+  width: 100%;
+  height: 38px;
+  margin-top: 18px;
+  border: 1px solid #333;
+  background: #191919;
+  color: #fff;
+  font-size: 12px;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.add:hover:not(:disabled) {
+  border-color: #fff;
+  background: #222;
+}
+
+.add:disabled {
+  cursor: default;
+  opacity: 0.38;
 }
 
 .segments {
-  margin: 0;
+  margin: 16px 0 0;
   padding: 0;
   list-style: none;
 }
@@ -381,9 +434,10 @@ function formatTime(seconds: number): string {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 0;
-  border-top: 1px solid var(--line);
-  font-size: 12px;
+  padding: 9px 0;
+  border-top: 1px solid #262626;
+  color: #ddd;
+  font-size: 11px;
 }
 
 .seg-time {
@@ -391,26 +445,30 @@ function formatTime(seconds: number): string {
 }
 
 .seg-arrow {
-  color: var(--muted);
+  color: #666;
 }
 
 .seg-video {
   flex: 1;
-  color: var(--steel);
+  color: #999;
 }
 
 .seg-remove {
   width: 22px;
   height: 22px;
-  color: #9ca3af;
+  color: #888;
   font-size: 15px;
   line-height: 1;
 }
 
+.seg-remove:hover {
+  color: #fff;
+}
+
 .empty {
   margin: 0;
-  padding: 12px 0;
-  color: #9ca3af;
+  padding: 14px 0 4px;
+  color: #666;
   font-size: 11px;
 }
 
@@ -419,8 +477,8 @@ function formatTime(seconds: number): string {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 14px 20px;
-  border-top: 1px solid var(--line);
+  padding: 14px 24px;
+  border-top: 1px solid #262626;
 }
 
 .foot-left {
@@ -428,8 +486,28 @@ function formatTime(seconds: number): string {
   gap: 16px;
 }
 
-.btn:disabled {
-  cursor: default;
-  opacity: 0.45;
+.link {
+  padding: 2px 0;
+  border-bottom: 1px solid #555;
+  color: #ccc;
+  font-size: 11px;
+}
+
+.link.danger {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.done {
+  height: 34px;
+  padding: 0 20px;
+  border: 1px solid #555;
+  color: #fff;
+  font-size: 11px;
+  transition: border-color 0.15s ease;
+}
+
+.done:hover {
+  border-color: #fff;
 }
 </style>
