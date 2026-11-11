@@ -11,12 +11,10 @@ const videoDuration = ref(0)
 const picking = ref(false)
 
 const start = ref(0)
-const videoStart = ref(0)
-const videoEnd = ref(30)
+const videoEnd = ref(0)
 
 const track = computed(() => player.current)
 const trackId = computed(() => track.value?.id ?? '')
-const binding = computed(() => (trackId.value ? video.getBinding(trackId.value) : undefined))
 const url = computed(() => (trackId.value ? video.urlFor(trackId.value) : undefined))
 const songDuration = computed(() => player.duration || track.value?.duration || 0)
 
@@ -25,17 +23,25 @@ watch(
   (open) => {
     if (!open) return
     start.value = Number(player.progress.toFixed(1))
-    videoStart.value = 0
-    videoEnd.value = Math.min(30, videoDuration.value || 30)
+    videoEnd.value = 0
+    videoDuration.value = 0
     if (url.value) loadDuration(url.value)
   },
 )
 
-watch(videoStart, (value) => {
-  if (videoEnd.value < value + 1) {
-    videoEnd.value = Math.min(videoDuration.value || value + 1, value + 1)
+function loadDuration(src: string) {
+  const probe = document.createElement('video')
+  probe.preload = 'metadata'
+  probe.src = src
+  probe.onloadedmetadata = () => {
+    const duration = Number.isFinite(probe.duration) ? probe.duration : 0
+    videoDuration.value = duration
+    videoEnd.value = Math.min(30, duration)
+    probe.removeAttribute('src')
+    probe.load()
   }
-})
+  probe.load()
+}
 
 function pickFile() {
   if (!track.value || picking.value) return
@@ -46,23 +52,6 @@ function pickFile() {
   window.setTimeout(() => {
     picking.value = false
   }, 320)
-}
-
-function loadDuration(src: string) {
-  const probe = document.createElement('video')
-  probe.preload = 'metadata'
-  probe.src = src
-  probe.onloadedmetadata = () => {
-    const duration = Number.isFinite(probe.duration) ? probe.duration : 0
-    videoDuration.value = duration
-    if (duration > 0) {
-      videoStart.value = 0
-      videoEnd.value = Math.min(30, duration)
-    }
-    probe.removeAttribute('src')
-    probe.load()
-  }
-  probe.load()
 }
 
 function onFile(event: Event) {
@@ -77,30 +66,15 @@ function onFile(event: Event) {
 }
 
 function addSegment() {
-  if (!track.value) return
+  if (!track.value || !videoDuration.value) return
   const from = Math.max(0, Number(start.value) || 0)
-  const videoFrom = Math.max(0, Number(videoStart.value) || 0)
-  const videoTo = Math.max(videoFrom + 1, Number(videoEnd.value) || videoFrom + 1)
-  const length = videoTo - videoFrom
-
+  const length = Math.max(1, Number(videoEnd.value) || 1)
   video.addSegment(track.value.id, {
     start: from,
     end: from + length,
-    videoStart: videoFrom,
+    videoStart: 0,
   })
-}
-
-function removeSegment(index: number) {
-  if (track.value) video.removeSegment(track.value.id, index)
-}
-
-function toggleEnabled() {
-  if (!track.value || !binding.value) return
-  video.setEnabled(track.value.id, !binding.value.enabled)
-}
-
-function clearVideo() {
-  if (track.value) video.clearVideo(track.value.id)
+  video.closeDialog()
 }
 
 function formatTime(seconds: number): string {
@@ -119,7 +93,6 @@ function formatTime(seconds: number): string {
           <div class="head-copy">
             <p class="label">添加视频</p>
             <h2 class="title">ADD VIDEO FOR {{ track?.title ?? '未在播放' }}</h2>
-            <p class="sub">{{ track?.artist ?? '先播放一首歌再绑定视频' }}</p>
           </div>
           <button class="close" type="button" aria-label="关闭" @click="video.closeDialog()">×</button>
         </header>
@@ -134,11 +107,8 @@ function formatTime(seconds: number): string {
             @click="pickFile"
           ></button>
 
-          <div class="axis">
-            <div class="axis-head">
-              <span class="axis-label">视频插入点</span>
-              <span class="axis-time">{{ formatTime(start) }}</span>
-            </div>
+          <div class="axis-row">
+            <span class="axis-label">视频插入点</span>
             <input
               v-model.number="start"
               class="slider"
@@ -148,72 +118,32 @@ function formatTime(seconds: number): string {
               step="0.1"
               aria-label="视频插入点"
             />
-            <div class="axis-foot">
-              <span class="axis-chip">{{ formatTime(start) }}</span>
-              <span class="axis-caption">音频轴</span>
-            </div>
+            <span class="axis-value">{{ formatTime(start) }}</span>
           </div>
 
-          <div class="axis">
-            <div class="axis-head">
-              <span class="axis-label">视频播放段</span>
-              <span class="axis-time">{{ formatTime(videoStart) }} – {{ formatTime(videoEnd) }}</span>
-            </div>
+          <div class="axis-row">
+            <span class="axis-label">视频播放段</span>
             <input
-              v-model.number="videoStart"
+              v-model.number="videoEnd"
               class="slider"
               type="range"
               min="0"
               :max="videoDuration || 0"
               step="0.1"
-              aria-label="视频起点"
+              aria-label="视频播放段"
             />
-            <input
-              v-model.number="videoEnd"
-              class="slider"
-              type="range"
-              :min="videoStart"
-              :max="videoDuration || 0"
-              step="0.1"
-              aria-label="视频终点"
-            />
-            <div class="axis-foot">
-              <span class="axis-chip">{{ formatTime(videoStart) }}</span>
-              <span class="axis-chip">{{ formatTime(videoEnd) }}</span>
-              <span class="axis-caption">视频轴</span>
-            </div>
+            <span class="axis-value">{{ formatTime(videoEnd) }}</span>
           </div>
 
-          <button class="add" type="button" :disabled="!url" @click="addSegment">
+          <button
+            class="add"
+            type="button"
+            :disabled="!url || !videoDuration"
+            @click="addSegment"
+          >
             添加该时间段
           </button>
-
-          <ul v-if="binding?.segments.length" class="segments">
-            <li v-for="(segment, index) in binding.segments" :key="`${segment.start}-${index}`">
-              <span class="seg-time">
-                {{ formatTime(segment.start) }} – {{ formatTime(segment.end) }}
-              </span>
-              <span class="seg-arrow">→</span>
-              <span class="seg-video">视频 {{ formatTime(segment.videoStart) }}</span>
-              <button class="seg-remove" type="button" aria-label="删除时间段" @click="removeSegment(index)">
-                ×
-              </button>
-            </li>
-          </ul>
-          <p v-else class="empty">选择视频后，拖动滑杆并添加时间段。</p>
         </div>
-
-        <footer class="foot">
-          <div class="foot-left">
-            <button v-if="binding && url" class="link" type="button" @click="toggleEnabled">
-              显示视频：{{ binding.enabled ? '开' : '关' }}
-            </button>
-            <button v-if="binding" class="link danger" type="button" @click="clearVideo">
-              清除视频
-            </button>
-          </div>
-          <button class="done" type="button" @click="video.closeDialog()">完成</button>
-        </footer>
 
         <input
           ref="fileInput"
@@ -235,19 +165,17 @@ function formatTime(seconds: number): string {
   display: grid;
   place-items: center;
   padding: 24px;
-  background: rgb(0 0 0 / 72%);
+  background: rgb(10 10 10 / 28%);
 }
 
 .dialog {
-  position: relative;
-  display: flex;
-  flex-direction: column;
   width: min(720px, 100%);
-  max-height: min(780px, calc(100vh - 48px));
-  border: 1px solid #2c2c2c;
-  background: #111;
-  color: #f5f5f5;
-  box-shadow: 0 24px 64px rgb(0 0 0 / 45%);
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 24px 64px rgb(10 10 10 / 14%);
 }
 
 .head {
@@ -255,7 +183,7 @@ function formatTime(seconds: number): string {
   align-items: flex-start;
   justify-content: space-between;
   gap: 20px;
-  padding: 22px 24px 0;
+  padding: 24px 26px 0;
 }
 
 .head-copy {
@@ -264,40 +192,34 @@ function formatTime(seconds: number): string {
 
 .label {
   margin: 0;
-  color: #8d8d8d;
+  color: var(--ink);
   font-family: var(--font-display);
-  font-size: 10px;
-  letter-spacing: 0.2em;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.2;
 }
 
 .title {
   margin: 6px 0 0;
   overflow-wrap: anywhere;
-  color: #fff;
+  color: var(--steel);
   font-family: var(--font-display);
-  font-size: 18px;
+  font-size: 12px;
   line-height: 1.35;
-  letter-spacing: 0.03em;
-}
-
-.sub {
-  margin: 4px 0 0;
-  color: #777;
-  font-size: 11px;
+  letter-spacing: 0.08em;
 }
 
 .close {
   flex: none;
   width: 28px;
   height: 28px;
-  color: #fff;
+  color: var(--ink);
   font-size: 20px;
   line-height: 1;
 }
 
 .body {
-  padding: 18px 24px 10px;
-  overflow-y: auto;
+  padding: 20px 26px 26px;
 }
 
 .picker {
@@ -305,28 +227,26 @@ function formatTime(seconds: number): string {
   width: 100%;
   max-height: 260px;
   aspect-ratio: 16 / 9;
-  border: 1px solid #262626;
+  border: 1px solid #0a0a0a;
   background: #000;
   cursor: pointer;
   transition:
     border-color 0.16s ease,
-    background 0.16s ease,
+    box-shadow 0.16s ease,
     transform 0.12s ease;
 }
 
 .picker:hover:not(:disabled) {
-  border-color: #fff;
-  background: #050505;
+  box-shadow: inset 0 0 0 1px #0a0a0a;
 }
 
 .picker:focus-visible {
-  outline: 1px solid #fff;
+  outline: 1px solid var(--ink);
   outline-offset: 3px;
 }
 
 .picker.is-picking {
-  border-color: #fff;
-  box-shadow: inset 0 0 0 1px #fff;
+  box-shadow: inset 0 0 0 2px #fff;
   animation: picker-press 0.24s ease;
 }
 
@@ -341,7 +261,7 @@ function formatTime(seconds: number): string {
 
   45% {
     transform: scale(0.985);
-    background: #232323;
+    background: #1c1c1c;
   }
 
   100% {
@@ -349,165 +269,81 @@ function formatTime(seconds: number): string {
   }
 }
 
-.axis {
+.axis-row {
+  display: grid;
+  grid-template-columns: 82px minmax(0, 1fr) 46px;
+  align-items: center;
+  gap: 14px;
   margin-top: 18px;
 }
 
-.axis-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
 .axis-label {
-  color: #ddd;
+  color: var(--ink);
   font-size: 11px;
+  white-space: nowrap;
 }
 
-.axis-time {
-  color: #aaa;
+.axis-value {
+  color: var(--ink);
   font-family: var(--font-display);
   font-size: 11px;
+  text-align: right;
 }
 
 .slider {
   width: 100%;
-  height: 4px;
-  margin: 8px 0 4px;
-  accent-color: #fff;
+  height: 14px;
+  margin: 0;
+  background: transparent;
+  appearance: none;
   cursor: pointer;
 }
 
-.axis-foot {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.slider::-webkit-slider-runnable-track {
+  height: 1px;
+  background: #c9ced6;
 }
 
-.axis-chip {
-  min-width: 48px;
-  padding: 2px 6px;
-  border: 1px solid #2c2c2c;
-  background: #000;
-  color: #fff;
-  font-family: var(--font-display);
-  font-size: 10px;
-  text-align: center;
+.slider::-webkit-slider-thumb {
+  width: 10px;
+  height: 10px;
+  margin-top: -4.5px;
+  border: 0;
+  border-radius: 0;
+  background: #0a0a0a;
+  appearance: none;
 }
 
-.axis-caption {
-  color: #6f6f6f;
-  font-size: 10px;
+.slider::-moz-range-track {
+  height: 1px;
+  background: #c9ced6;
+}
+
+.slider::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  border: 0;
+  border-radius: 0;
+  background: #0a0a0a;
 }
 
 .add {
   width: 100%;
-  height: 38px;
-  margin-top: 18px;
-  border: 1px solid #333;
-  background: #191919;
+  height: 42px;
+  margin-top: 22px;
+  border: 0;
+  background: #0a0a0a;
   color: #fff;
   font-size: 12px;
-  transition:
-    border-color 0.15s ease,
-    background 0.15s ease;
+  transition: background 0.15s ease;
 }
 
 .add:hover:not(:disabled) {
-  border-color: #fff;
-  background: #222;
+  background: #2a2a2a;
 }
 
 .add:disabled {
   cursor: default;
-  opacity: 0.38;
-}
-
-.segments {
-  margin: 16px 0 0;
-  padding: 0;
-  list-style: none;
-}
-
-.segments li {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 0;
-  border-top: 1px solid #262626;
-  color: #ddd;
-  font-size: 11px;
-}
-
-.seg-time {
-  font-family: var(--font-display);
-}
-
-.seg-arrow {
-  color: #666;
-}
-
-.seg-video {
-  flex: 1;
-  color: #999;
-}
-
-.seg-remove {
-  width: 22px;
-  height: 22px;
-  color: #888;
-  font-size: 15px;
-  line-height: 1;
-}
-
-.seg-remove:hover {
-  color: #fff;
-}
-
-.empty {
-  margin: 0;
-  padding: 14px 0 4px;
-  color: #666;
-  font-size: 11px;
-}
-
-.foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 14px 24px;
-  border-top: 1px solid #262626;
-}
-
-.foot-left {
-  display: flex;
-  gap: 16px;
-}
-
-.link {
-  padding: 2px 0;
-  border-bottom: 1px solid #555;
-  color: #ccc;
-  font-size: 11px;
-}
-
-.link.danger {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.done {
-  height: 34px;
-  padding: 0 20px;
-  border: 1px solid #555;
-  color: #fff;
-  font-size: 11px;
-  transition: border-color 0.15s ease;
-}
-
-.done:hover {
-  border-color: #fff;
+  opacity: 0.28;
 }
 </style>
