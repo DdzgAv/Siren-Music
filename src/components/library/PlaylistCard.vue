@@ -9,6 +9,7 @@ const emit = defineEmits<{
   favorite: [id: string]
   rename: [id: string, name: string]
   cover: [id: string, coverUrl: string]
+  remove: [id: string]
 }>()
 
 const editing = ref(!props.playlist.name || Boolean(props.fresh))
@@ -106,6 +107,14 @@ function onCoverChange(event: Event) {
         >
           ▣
         </button>
+        <button
+          class="pl-card-btn remove"
+          type="button"
+          aria-label="删除歌单"
+          @click="$emit('remove', playlist.id)"
+        >
+          ×
+        </button>
       </div>
 
       <span class="pl-card-count">{{ playlist.trackIds.length }}</span>
@@ -191,6 +200,11 @@ function onCoverChange(event: Event) {
 }
 
 .pl-card-btn.heart.is-on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.pl-card-btn.remove:hover {
   border-color: var(--accent);
   color: var(--accent);
 }

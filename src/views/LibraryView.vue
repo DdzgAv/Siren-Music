@@ -27,7 +27,6 @@ import NoneCanvas from '@/components/library/NoneCanvas.vue'
 import type { Track } from '@/core/source/types'
 
 type TabId = 'home' | 'playlists' | 'favorites' | 'local'
-type LocalView = 'all' | 'songs' | 'albums' | 'artists'
 
 const library = useLibraryStore()
 const player = usePlayerStore()
@@ -41,7 +40,6 @@ const menuOpen = ref(false)
 const draggingTrack = ref<string | null>(null)
 const dragOverTrack = ref<string | null>(null)
 const freshPlaylistId = ref<string | null>(null)
-const localView = ref<LocalView>('all')
 const localFilter = ref<{ type: 'album' | 'artist'; value: string } | null>(null)
 const scanToastVisible = ref(false)
 
@@ -78,13 +76,6 @@ const likedTracks = computed<Track[]>(() => {
 const likedPlaylists = computed(() => playlist.favoritePlaylists)
 
 
-const localViews: Array<{ id: LocalView; label: string }> = [
-  { id: 'all', label: '全部' },
-  { id: 'albums', label: '专辑' },
-  { id: 'artists', label: '歌手' },
-  { id: 'songs', label: '歌曲' },
-]
-
 const localAlbums = computed(() => {
   const groups = new Map<string, { name: string; artist: string; coverUrl?: string; count: number }>()
   for (const track of library.tracks) {
@@ -102,18 +93,6 @@ const localAlbums = computed(() => {
   return [...groups.values()].sort((left, right) => left.name.localeCompare(right.name, 'zh-Hans-CN'))
 })
 
-const localArtists = computed(() => {
-  const groups = new Map<string, { name: string; avatar?: string; count: number }>()
-  for (const track of library.tracks) {
-    const name = track.artist || '未知艺术家'
-    const group = groups.get(name) ?? { name, avatar: track.coverUrl, count: 0 }
-    group.count += 1
-    if (!group.avatar && track.coverUrl) group.avatar = track.coverUrl
-    groups.set(name, group)
-  }
-  return [...groups.values()].sort((left, right) => left.name.localeCompare(right.name, 'zh-Hans-CN'))
-})
-
 const localTracks = computed(() => {
   const filter = localFilter.value
   if (!filter) return library.tracks
@@ -122,8 +101,6 @@ const localTracks = computed(() => {
   }
   return library.tracks.filter((track) => (track.artist || '未知艺术家') === filter.value)
 })
-
-const localTitle = computed(() => localFilter.value?.value ?? '全部歌曲')
 
 
 async function chooseFolder() {
@@ -314,24 +291,12 @@ async function restoreAccess() {
   }
 }
 
-function setLocalView(view: LocalView) {
-  localView.value = view
-  if (view === 'all' || view === 'songs') localFilter.value = null
-}
-
 function selectLocalAll() {
   localFilter.value = null
-  localView.value = 'all'
 }
 
 function selectAlbum(name: string) {
   localFilter.value = { type: 'album', value: name }
-  localView.value = 'all'
-}
-
-function selectArtist(name: string) {
-  localFilter.value = { type: 'artist', value: name }
-  localView.value = 'all'
 }
 
 function playLocal(index: number) {
@@ -377,6 +342,11 @@ function setPlaylistCover(id: string, coverUrl: string) {
 
 function togglePlaylistFavorite(id: string) {
   playlist.togglePlaylistFavorite(id)
+}
+
+function removePlaylist(id: string) {
+  playlist.removePlaylist(id)
+  notify('歌单已删除')
 }
 
 function resetDrag() {
@@ -512,21 +482,12 @@ function onDrop(target: Track, event: DragEvent) {
               @favorite="togglePlaylistFavorite"
               @rename="renamePlaylist"
               @cover="setPlaylistCover"
+              @remove="removePlaylist"
             />
           </div>
         </template>
 
         <template v-else-if="tab === 'favorites'">
-          <header class="pl-head pl-head--block">
-            <div>
-              <p class="page-label">FAVORITES</p>
-              <h2 class="pl-title">我的收藏</h2>
-              <p class="pl-sub">
-                {{ likedTracks.length }} 首歌曲 · {{ likedPlaylists.length }} 个歌单
-              </p>
-            </div>
-          </header>
-
           <div
             v-if="likedTracks.length === 0 && likedPlaylists.length === 0"
             class="canvas canvas--full"
@@ -585,6 +546,7 @@ function onDrop(target: Track, event: DragEvent) {
                   @favorite="togglePlaylistFavorite"
                   @rename="renamePlaylist"
                   @cover="setPlaylistCover"
+                  @remove="removePlaylist"
                 />
               </div>
             </section>
@@ -592,42 +554,16 @@ function onDrop(target: Track, event: DragEvent) {
         </template>
 
     <template v-else>
-      <header class="local-head">
-        <div>
-          <p class="page-label">LOCAL / 本地管理</p>
-          <h1 class="page-title">{{ localTitle }}</h1>
-          <p class="page-desc">本地音乐优先。文件只在本机读取，不上传。</p>
-        </div>
-        <div class="head-actions">
-          <div class="import-wrap">
-            <button class="btn" type="button" :disabled="scanning" @click="menuOpen = !menuOpen">
-              {{ scanning ? '扫描中…' : '导入' }}
-            </button>
-            <div v-if="menuOpen" class="import-menu" @click.stop>
-              <button type="button" :disabled="scanning" @click="chooseFolder">导入文件夹</button>
-              <button type="button" :disabled="scanning" @click="chooseFiles">选择文件</button>
-            </div>
+      <div class="local-tools">
+        <div class="import-wrap">
+          <button class="btn" type="button" :disabled="scanning" @click="menuOpen = !menuOpen">
+            {{ scanning ? '扫描中…' : '导入' }}
+          </button>
+          <div v-if="menuOpen" class="import-menu" @click.stop>
+            <button type="button" :disabled="scanning" @click="chooseFolder">导入文件夹</button>
+            <button type="button" :disabled="scanning" @click="chooseFiles">选择文件</button>
           </div>
         </div>
-      </header>
-
-      <div class="local-filters" role="tablist" aria-label="本地管理视图">
-        <button
-          v-for="view in localViews"
-          :key="view.id"
-          class="local-filter"
-          :class="{ 'is-active': localView === view.id }"
-          type="button"
-          role="tab"
-          :aria-selected="localView === view.id"
-          @click="setLocalView(view.id)"
-        >
-          {{ view.label }}
-        </button>
-        <span class="filter-spacer"></span>
-        <span v-if="localFilter" class="filter-current">
-          {{ localFilter.type === 'album' ? '专辑' : '歌手' }} / {{ localFilter.value }}
-        </span>
       </div>
 
       <div class="local-layout">
@@ -698,62 +634,26 @@ function onDrop(target: Track, event: DragEvent) {
               <div class="progress-fill" :style="{ width: `${percent}%` }"></div>
             </div>
 
-            <div v-if="localView === 'albums'" class="local-grid">
-              <button
-                v-for="album in localAlbums"
-                :key="album.name"
-                class="album-card"
-                type="button"
-                @click="selectAlbum(album.name)"
-              >
-                <span class="album-cover">
-                  <img v-if="album.coverUrl" :src="album.coverUrl" alt="" loading="lazy" />
-                  <span v-else>{{ album.name.slice(0, 1) }}</span>
-                </span>
-                <span class="album-name">{{ album.name }}</span>
-                <span class="album-meta">{{ album.artist }} · {{ album.count }} 首</span>
-              </button>
+            <div v-if="localTracks.length" class="list-head" aria-hidden="true">
+              <span>#</span>
+              <span>标题</span>
+              <span>艺术家</span>
+              <span>专辑</span>
+              <span>时长</span>
             </div>
 
-            <div v-else-if="localView === 'artists'" class="local-grid local-grid--artists">
-              <button
-                v-for="artist in localArtists"
-                :key="artist.name"
-                class="album-card artist-card"
-                type="button"
-                @click="selectArtist(artist.name)"
-              >
-                <span class="artist-avatar">
-                  <img v-if="artist.avatar" :src="artist.avatar" alt="" loading="lazy" />
-                  <span v-else>{{ artist.name.slice(0, 1) }}</span>
-                </span>
-                <span class="album-name">{{ artist.name }}</span>
-                <span class="album-meta">{{ artist.count }} 首</span>
-              </button>
+            <TrackList
+              v-if="localTracks.length"
+              :tracks="localTracks"
+              swipe-delete
+              @play="playLocal"
+              @delete="deleteLocalTrack"
+            />
+
+            <div v-else class="panel">
+              <p class="panel-title">这个筛选下还没有歌曲</p>
+              <p class="panel-text">点左侧「全部歌曲」回到完整曲库。</p>
             </div>
-
-            <template v-else>
-              <div v-if="localTracks.length" class="list-head" aria-hidden="true">
-                <span>#</span>
-                <span>标题</span>
-                <span>艺术家</span>
-                <span>专辑</span>
-                <span>时长</span>
-              </div>
-
-              <TrackList
-                v-if="localTracks.length"
-                :tracks="localTracks"
-                swipe-delete
-                @play="playLocal"
-                @delete="deleteLocalTrack"
-              />
-
-              <div v-else class="panel">
-                <p class="panel-title">这个筛选下还没有歌曲</p>
-                <p class="panel-text">点左侧「全部歌曲」回到完整曲库。</p>
-              </div>
-            </template>
           </template>
 
           <div v-else class="panel">
@@ -1061,18 +961,10 @@ function onDrop(target: Track, event: DragEvent) {
   background: var(--soft);
 }
 
-.local-head {
+.local-tools {
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 24px;
-  padding-top: 24px;
-}
-
-.head-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
+  justify-content: flex-end;
+  padding-top: 18px;
 }
 
 .list-head {
@@ -1144,55 +1036,12 @@ function onDrop(target: Track, event: DragEvent) {
   transform: scale(1.035);
 }
 
-.local-filters {
-  display: flex;
-  align-items: center;
-  gap: 22px;
-  margin-top: 18px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--line);
-}
-
-.local-filter {
-  position: relative;
-  padding: 2px 0 7px;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-
-.local-filter:hover,
-.local-filter.is-active {
-  color: var(--ink);
-}
-
-.local-filter.is-active::after {
-  content: '';
-  position: absolute;
-  right: 0;
-  bottom: -9px;
-  left: 0;
-  height: 2px;
-  background: var(--ink);
-}
-
-.filter-spacer {
-  flex: 1;
-}
-
-.filter-current {
-  font-family: var(--font-display);
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  color: var(--muted);
-}
-
 .local-layout {
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr);
   gap: 30px;
   align-items: start;
-  margin-top: 16px;
+  margin-top: 12px;
 }
 
 .local-side {
@@ -1655,7 +1504,6 @@ function onDrop(target: Track, event: DragEvent) {
     min-height: 280px;
   }
 
-  .local-head,
   .pl-head {
     align-items: flex-start;
     flex-direction: column;
