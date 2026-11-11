@@ -25,6 +25,7 @@ import TrackList from '@/components/library/TrackList.vue'
 import PlaylistCard from '@/components/library/PlaylistCard.vue'
 import NoneCanvas from '@/components/library/NoneCanvas.vue'
 import type { Track } from '@/core/source/types'
+import brandMark from '@/assets/brand-mark.webp'
 
 type TabId = 'home' | 'playlists' | 'favorites' | 'local'
 
@@ -415,7 +416,7 @@ function onDrop(target: Track, event: DragEvent) {
       >
         {{ item.label }}
       </button>
-      <span class="tab-mark" aria-hidden="true"></span>
+      <img class="tab-mark" :src="brandMark" alt="" aria-hidden="true" />
     </div>
 
     <Transition name="page-zoom" mode="out-in">
@@ -460,19 +461,11 @@ function onDrop(target: Track, event: DragEvent) {
         </template>
 
         <template v-else-if="tab === 'playlists'">
-          <header class="pl-head pl-head--block">
-            <div>
-              <p class="page-label">PLAYLISTS</p>
-              <h2 class="pl-title">我的歌单</h2>
-              <p class="pl-sub">{{ playlist.playlists.length }} 个歌单</p>
-            </div>
-          </header>
-
           <div v-if="playlist.playlists.length === 0" class="canvas canvas--full">
             <NoneCanvas />
           </div>
 
-          <div v-else class="playlist-grid">
+          <div v-else class="playlist-grid playlist-grid--page">
             <PlaylistCard
               v-for="item in playlist.playlists"
               :key="item.id"
@@ -554,21 +547,20 @@ function onDrop(target: Track, event: DragEvent) {
         </template>
 
     <template v-else>
-      <div class="local-tools">
-        <div class="import-wrap">
-          <button class="btn" type="button" :disabled="scanning" @click="menuOpen = !menuOpen">
-            {{ scanning ? '扫描中…' : '导入' }}
-          </button>
-          <div v-if="menuOpen" class="import-menu" @click.stop>
-            <button type="button" :disabled="scanning" @click="chooseFolder">导入文件夹</button>
-            <button type="button" :disabled="scanning" @click="chooseFiles">选择文件</button>
+      <div class="local-layout">
+        <div class="local-tools">
+          <div class="import-wrap">
+            <button class="btn" type="button" :disabled="scanning" @click="menuOpen = !menuOpen">
+              {{ scanning ? '扫描中…' : '导入' }}
+            </button>
+            <div v-if="menuOpen" class="import-menu" @click.stop>
+              <button type="button" :disabled="scanning" @click="chooseFolder">导入文件夹</button>
+              <button type="button" :disabled="scanning" @click="chooseFiles">选择文件</button>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="local-layout">
         <aside class="local-side">
-          <p class="side-label">音乐库</p>
           <button
             class="side-entry"
             :class="{ 'is-active': !localFilter }"
@@ -603,21 +595,6 @@ function onDrop(target: Track, event: DragEvent) {
         </aside>
 
         <div class="local-main">
-          <div class="stats">
-            <div>
-              <div class="stat-value">{{ library.trackCount }}</div>
-              <div class="stat-label">Songs</div>
-            </div>
-            <div>
-              <div class="stat-value">{{ library.albumCount }}</div>
-              <div class="stat-label">Albums</div>
-            </div>
-            <div>
-              <div class="stat-value">{{ library.artistCount }}</div>
-              <div class="stat-label">Artists</div>
-            </div>
-          </div>
-
           <div v-if="scanning && !library.tracks.length" class="panel">
             <p class="panel-title">正在扫描…</p>
             <p class="panel-text">
@@ -655,16 +632,6 @@ function onDrop(target: Track, event: DragEvent) {
               <p class="panel-text">点左侧「全部歌曲」回到完整曲库。</p>
             </div>
           </template>
-
-          <div v-else class="panel">
-            <p class="panel-title">还没有音乐</p>
-            <p class="panel-text">
-              选择一个文件夹，把里面的 WAV / MP3 / FLAC
-              加入曲库。曲库索引保存在本机，刷新后重新授权即可恢复。
-            </p>
-            <button class="btn" type="button" @click="chooseFolder">选择音乐文件夹</button>
-            <p class="hint">支持 Chrome / Edge · 不上传文件</p>
-          </div>
         </div>
       </div>
         </template>
@@ -737,10 +704,11 @@ function onDrop(target: Track, event: DragEvent) {
 }
 
 .tab-mark {
-  width: 10px;
-  height: 10px;
+  display: block;
+  width: 34px;
+  height: 19px;
   margin-left: auto;
-  border: 1px solid var(--ink);
+  object-fit: cover;
 }
 
 .subtabs-title {
@@ -962,9 +930,12 @@ function onDrop(target: Track, event: DragEvent) {
 }
 
 .local-tools {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 10;
   display: flex;
   justify-content: flex-end;
-  padding-top: 18px;
 }
 
 .list-head {
@@ -1037,11 +1008,12 @@ function onDrop(target: Track, event: DragEvent) {
 }
 
 .local-layout {
+  position: relative;
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr);
   gap: 30px;
   align-items: start;
-  margin-top: 12px;
+  margin-top: 18px;
 }
 
 .local-side {
@@ -1467,6 +1439,10 @@ function onDrop(target: Track, event: DragEvent) {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
   gap: 24px 18px;
+}
+
+.playlist-grid--page {
+  padding-top: 18px;
 }
 
 
