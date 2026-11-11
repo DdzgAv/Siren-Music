@@ -169,12 +169,13 @@ function formatTime(seconds: number): string {
 }
 
 .dialog {
-  width: min(720px, 100%);
+  width: min(660px, 100%);
   max-height: calc(100vh - 48px);
   overflow-y: auto;
   border: 1px solid var(--line);
   background: #fff;
   color: var(--ink);
+  font-family: 'Heiti SC', 'SimHei', '黑体', 'Microsoft YaHei', sans-serif;
   box-shadow: 0 24px 64px rgb(10 10 10 / 14%);
 }
 
@@ -183,7 +184,7 @@ function formatTime(seconds: number): string {
   align-items: flex-start;
   justify-content: space-between;
   gap: 20px;
-  padding: 24px 26px 0;
+  padding: 26px 28px 0;
 }
 
 .head-copy {
@@ -193,40 +194,42 @@ function formatTime(seconds: number): string {
 .label {
   margin: 0;
   color: var(--ink);
-  font-family: var(--font-display);
-  font-size: 18px;
-  font-weight: 600;
-  line-height: 1.2;
+  font-family: inherit;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.01em;
 }
 
 .title {
   margin: 6px 0 0;
   overflow-wrap: anywhere;
-  color: var(--steel);
-  font-family: var(--font-display);
-  font-size: 12px;
-  line-height: 1.35;
-  letter-spacing: 0.08em;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  letter-spacing: 0.05em;
 }
 
 .close {
   flex: none;
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
   color: var(--ink);
-  font-size: 20px;
+  font-size: 24px;
+  font-weight: 700;
   line-height: 1;
 }
 
 .body {
-  padding: 20px 26px 26px;
+  padding: 22px 28px 28px;
 }
 
 .picker {
   display: block;
   width: 100%;
-  max-height: 260px;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 2.05 / 1;
   border: 1px solid #0a0a0a;
   background: #000;
   cursor: pointer;
@@ -271,22 +274,24 @@ function formatTime(seconds: number): string {
 
 .axis-row {
   display: grid;
-  grid-template-columns: 82px minmax(0, 1fr) 46px;
+  grid-template-columns: 88px minmax(0, 1fr) 48px;
   align-items: center;
   gap: 14px;
-  margin-top: 18px;
+  margin-top: 20px;
 }
 
 .axis-label {
   color: var(--ink);
-  font-size: 11px;
+  font-size: 13px;
+  font-weight: 700;
   white-space: nowrap;
 }
 
 .axis-value {
   color: var(--ink);
-  font-family: var(--font-display);
-  font-size: 11px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
   text-align: right;
 }
 
@@ -329,12 +334,14 @@ function formatTime(seconds: number): string {
 
 .add {
   width: 100%;
-  height: 42px;
-  margin-top: 22px;
+  height: 46px;
+  margin-top: 24px;
   border: 0;
   background: #0a0a0a;
   color: #fff;
-  font-size: 12px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
   transition: background 0.15s ease;
 }
 
