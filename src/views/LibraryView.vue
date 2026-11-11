@@ -25,7 +25,6 @@ import TrackList from '@/components/library/TrackList.vue'
 import PlaylistCard from '@/components/library/PlaylistCard.vue'
 import NoneCanvas from '@/components/library/NoneCanvas.vue'
 import type { Track } from '@/core/source/types'
-import brandMark from '@/assets/brand-mark.webp'
 
 type TabId = 'home' | 'playlists' | 'favorites' | 'local'
 
@@ -416,7 +415,6 @@ function onDrop(target: Track, event: DragEvent) {
       >
         {{ item.label }}
       </button>
-      <img class="tab-mark" :src="brandMark" alt="" aria-hidden="true" />
     </div>
 
     <Transition name="page-zoom" mode="out-in">
@@ -703,13 +701,6 @@ function onDrop(target: Track, event: DragEvent) {
   background: var(--ink);
 }
 
-.tab-mark {
-  display: block;
-  width: 34px;
-  height: 19px;
-  margin-left: auto;
-  object-fit: cover;
-}
 
 .subtabs-title {
   font-size: 11px;

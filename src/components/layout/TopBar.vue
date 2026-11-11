@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
+import brandM from '@/assets/brand-m-mark.png'
 
 const router = useRouter()
 
@@ -22,6 +23,7 @@ function onSearch(event: KeyboardEvent) {
       <span class="corner tr"></span>
       <span class="corner bl"></span>
       <span class="corner br"></span>
+      <img class="logo-mark" :src="brandM" alt="" />
     </button>
 
     <label class="search">
@@ -52,6 +54,8 @@ function onSearch(event: KeyboardEvent) {
 
 .logo-frame {
   position: relative;
+  display: grid;
+  place-items: center;
   width: 38px;
   height: 38px;
   flex: 0 0 auto;
@@ -61,19 +65,15 @@ function onSearch(event: KeyboardEvent) {
   cursor: pointer;
 }
 
-.logo-frame::after {
-  content: '';
+.logo-mark {
+  display: block;
+  width: 28px;
+  height: auto;
   transition: transform 0.15s ease;
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  width: 6px;
-  height: 6px;
-  background: var(--accent);
 }
 
-.logo-frame:hover::after {
-  transform: scale(1.4);
+.logo-frame:hover .logo-mark {
+  transform: scale(1.06);
 }
 
 .corner {
