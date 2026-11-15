@@ -1097,6 +1097,7 @@ function onDrop(target: Track, event: DragEvent) {
 
 .local-main {
   min-width: 0;
+  padding-top: 56px;
 }
 
 .local-grid {
