@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { needsCorrection, resolveVideoTime } from '@/core/player/video'
 import { usePlayerStore } from '@/stores/player'
 import { useVideoStore } from '@/stores/video'
 
+const route = useRoute()
 const player = usePlayerStore()
 const video = useVideoStore()
 const videoEl = ref<HTMLVideoElement | null>(null)
@@ -15,7 +17,12 @@ const resolution = computed(() =>
   binding.value ? resolveVideoTime(binding.value.segments, player.progress) : { active: false, videoTime: 0 },
 )
 const visible = computed(() =>
-  Boolean(binding.value?.enabled && url.value && resolution.value.active),
+  Boolean(
+    route.name !== 'karaoke' &&
+      binding.value?.enabled &&
+      url.value &&
+      resolution.value.active,
+  ),
 )
 
 let raf = 0

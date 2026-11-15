@@ -21,6 +21,12 @@ const router = createRouter({
       component: () => import('@/views/SearchView.vue'),
     },
     {
+      path: '/karaoke',
+      name: 'karaoke',
+      meta: { immersive: true, karaoke: true },
+      component: () => import('@/views/KaraokeView.vue'),
+    },
+    {
       path: '/settings',
       name: 'settings',
       component: () => import('@/views/SettingsView.vue'),

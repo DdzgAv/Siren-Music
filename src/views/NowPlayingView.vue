@@ -86,6 +86,16 @@ function toggleFavorite() {
   notify(isFavorite.value ? '已加入收藏' : '已取消收藏')
 }
 
+async function openKaraoke() {
+  const ready = await player.prepareKaraoke()
+  if (!ready) {
+    notify('当前浏览器不支持 K 歌音频处理')
+    return
+  }
+  if (player.queueOpen) player.queueOpen = false
+  void router.push('/karaoke')
+}
+
 function close() {
   if (window.history.state?.back) router.back()
   else void router.push('/library')
@@ -186,6 +196,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
             @click="video.openDialog()"
           >
             <span class="diamond-box"><span class="diamond-inner"></span></span>
+          </button>
+
+          <button class="rail-btn" type="button" aria-label="K歌" title="K歌" @click="openKaraoke">
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <rect x="8" y="3" width="4" height="9" rx="2" />
+              <path d="M5 10a5 5 0 0 0 10 0M10 15v4M7 19h6" />
+            </svg>
           </button>
 
           <button

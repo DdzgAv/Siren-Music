@@ -234,6 +234,26 @@ export const usePlayerStore = defineStore('player', {
       this.schedulePersist()
     },
 
+    async prepareKaraoke(): Promise<boolean> {
+      return this.ensureEngine().prepareKaraoke()
+    },
+
+    setKaraokeAccompaniment(enabled: boolean): void {
+      engine?.setKaraokeAccompaniment(enabled)
+    },
+
+    getKaraokeContext(): AudioContext | null {
+      return engine?.getKaraokeContext() ?? null
+    },
+
+    getKaraokeRecordStream(): MediaStream | null {
+      return engine?.getKaraokeRecordStream() ?? null
+    },
+
+    getKaraokeRecordDestination(): MediaStreamAudioDestinationNode | null {
+      return engine?.getKaraokeRecordDestination() ?? null
+    },
+
     setMode(mode: PlayMode) {
       this.mode = mode
       this.rebuildOrder()

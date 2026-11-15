@@ -47,6 +47,19 @@ function openLyrics() {
   if (!player.current) return
   void router.push('/now-playing')
 }
+
+async function openKaraoke() {
+  if (!player.current) {
+    notify('先播放一首歌再进入 K 歌')
+    return
+  }
+  const ready = await player.prepareKaraoke()
+  if (!ready) {
+    notify('当前浏览器不支持 K 歌音频处理')
+    return
+  }
+  void router.push('/karaoke')
+}
 </script>
 
 <template>
@@ -108,6 +121,13 @@ function openLyrics() {
             d="M10 16s-6-3.8-6-8a3.2 3.2 0 0 1 6-1.6A3.2 3.2 0 0 1 16 8c0 4.2-6 8-6 8Z"
             :fill="isFavorite ? 'currentColor' : 'none'"
           />
+        </svg>
+      </button>
+
+      <button class="ctrl" type="button" aria-label="K歌" title="K歌" @click="openKaraoke">
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <rect x="8" y="3" width="4" height="9" rx="2" />
+          <path d="M5 10a5 5 0 0 0 10 0M10 15v4M7 19h6" />
         </svg>
       </button>
 
