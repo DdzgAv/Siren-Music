@@ -125,7 +125,6 @@ onBeforeUnmount(() => {
   gap: 14px;
   width: min(372px, calc(100vw - 56px));
   padding: 12px 14px 12px 12px;
-  border: 1px solid rgb(255 255 255 / 55%);
   background: linear-gradient(135deg, rgb(255 255 255 / 28%), rgb(255 255 255 / 12%));
   box-shadow: 0 10px 30px rgb(0 0 0 / 12%);
   color: #0a0a0a;
