@@ -127,9 +127,7 @@ onBeforeUnmount(() => {
   padding: 12px 14px 12px 12px;
   border: 1px solid rgb(255 255 255 / 55%);
   background: linear-gradient(135deg, rgb(255 255 255 / 28%), rgb(255 255 255 / 12%));
-  box-shadow:
-    0 10px 30px rgb(0 0 0 / 12%),
-    inset 0 1px 0 rgb(255 255 255 / 55%);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 12%);
   color: #0a0a0a;
   -webkit-backdrop-filter: blur(28px) saturate(1.4) brightness(1.28);
   backdrop-filter: blur(28px) saturate(1.4) brightness(1.28);
