@@ -1,19 +1,9 @@
 import type { PickedFileHandle } from '@/types/fs'
+import { createOrigins } from './origins'
 
-const files: PickedFileHandle[] = []
-
-export function rememberStandaloneFiles(handles: PickedFileHandle[]): void {
-  for (const handle of handles) {
-    if (files.some((item) => item.name === handle.name)) continue
-    files.push(handle)
-  }
-}
-
-export function getStandaloneFiles(): PickedFileHandle[] {
-  return [...files]
-}
-
-export function restoreStandaloneFiles(handles: PickedFileHandle[]): void {
-  files.length = 0
-  for (const handle of handles) files.push(handle)
-}
+const files = createOrigins<PickedFileHandle>()
+export const rememberStandalone = files.remember
+export const getStandaloneFiles = files.handles
+export const getFileKeys = files.keys
+export const filePrefix = files.prefix
+export const restoreStandaloneFiles = files.restore

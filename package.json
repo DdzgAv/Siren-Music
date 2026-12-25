@@ -14,7 +14,9 @@
     "test:watch": "vitest",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "server": "node --env-file-if-exists=server/.env server/index.mjs",
+    "server": "uv run --directory server --locked --no-dev python -m bff",
+    "server:node": "node --env-file-if-exists=server/.env server/index.mjs",
+    "test:server": "uv run --directory server --locked python -m pytest",
     "start:all": "bash scripts/dev-all.sh",
     "stop:all": "bash scripts/stop-all.sh",
     "status:all": "bash scripts/status-all.sh"

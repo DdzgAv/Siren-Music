@@ -3,6 +3,7 @@ import { useRouter } from 'vue-router'
 import brandM from '@/assets/brand-m-mark.png'
 
 const router = useRouter()
+const onlineEnabled = import.meta.env.VITE_ENABLE_ONLINE !== 'false'
 
 function goHome() {
   void router.push('/library')
@@ -26,7 +27,7 @@ function onSearch(event: KeyboardEvent) {
       <img class="logo-mark" :src="brandM" alt="" />
     </button>
 
-    <label class="search">
+    <label v-if="onlineEnabled" class="search">
       <span class="sc sc-tl"></span>
       <span class="sc sc-tr"></span>
       <span class="sc sc-bl"></span>

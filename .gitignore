@@ -17,5 +17,8 @@ src/assets/fonts/*
 !.vscode/extensions.json
 .idea
 server/.session.json
+.venv/
+__pycache__/
+.pytest_cache/
 
 .run/

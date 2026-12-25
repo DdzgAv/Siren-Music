@@ -1,6 +1,6 @@
 # 架构说明
 
-> 状态：M8 持久化（2026-10-25）。
+> 2026-12-25 更新。默认在线网关已迁至 FastAPI。
 
 ## 1. 总览
 
@@ -16,11 +16,11 @@
 └───────────────────────────────┬───────────────────────────────────────┘
                                 │ 可选
                     ┌───────────▼────────────┐
-                    │ BFF（Node）             │ 登录/cookie/重试/归一
+                    │ BFF（FastAPI）          │ 登录/cookie/回退/归一
                     └───────────┬────────────┘
                                 │
                     ┌───────────▼────────────┐
-                    │ Provider: kuGou / lx   │
+                    │ KuGouMusicApi          │
                     └────────────────────────┘
 ```
 
@@ -39,21 +39,29 @@
 
 `src/core/source/types.ts`：
 
-- `Track`：跨音源统一曲目结构（`id` = `${sourceId}:${nativeId}`）
+- `Track` 的 `id` 是业务标识。新本地记录使用 `local:/来源标识/相对路径`，`nativeId` 保留相对路径。酷狗曲目的 ID 沿用上游哈希。
 - `MusicSource`：`init / list / getTrack / getStream / search? / refresh? / dispose?`
 - `SourceCapabilities`：能力声明，UI 据此显示/隐藏功能
 - `SourceContext`：注入 `storage` 与 `logger`，避免音源直接依赖全局
 
 新增音源 = 实现接口 + `sources/index.ts` 注册，播放器不改。
 
-## 4. 数据流（M2 目标）
+### 异步操作与存储
+
+- `getStream(track, signal?)` 允许调用方取消取流。HTTP 音源把信号传给 fetch。本地读取完成时若请求已过期，PlaybackSession 立即释放该流。每个播放器实例独占一个会话。
+- 载入先取消旧请求、卸载旧音频并释放 URL。播放请求从取流到浏览器触发 playing 共用 10 秒超时。连续 3 次失败暂停。登录类失败按当前顺序跳到其他音源，最多找一圈。
+- 恢复位置只用于同一曲目。手动导入歌词和切歌都会使旧歌词结果失效。关键词和歌手选择分别计数，分页结果只能写回原查询。
+- 曲库快照依次保存普通曲目对象、原生句柄及按相同顺序排列的 `rootKeys` 和 `fileKeys`。重选时通过 `isSameEntry` 判断文件身份。旧快照按唯一匹配保留原 ID，无法确认来源时提示重新授权或重新导入。
+- `services/library-persistence.ts` 串行保存，避免较慢的缩略图转换覆盖新快照。写入异常由界面提示。IndexedDB 中的曲库快照不含音频文件。
+
+## 4. 数据流
 
 ```
 用户点"选择文件夹"
   → adapters/fs.pickMusicDirectory()（showDirectoryPicker）
-  → sources/local 扫描（worker，逐个 parseBlob）
-  → libraryStore.setTracks()
-  → LibraryView 渲染（虚拟列表）
+  → sources/local 扫描（最多四个并发解析任务）
+  → libraryStore.addTracks()
+  → LibraryView 渲染曲库
   → 播放：getStream() → Blob URL → AudioEngine
 ```
 
@@ -66,6 +74,14 @@
 | 音源两层抽象（前端 `MusicSource` + 后端 `Provider`） | 换在线源只改 BFF，前端零改动 |
 | 本地优先 | 在线接口受风控/版权影响，答辩演示必须可控 |
 | 目录句柄存 IndexedDB | 浏览器唯一可行的持久化方式；刷新后需重新授权 |
+
+### 在线音源网关
+
+浏览器通过 Vite 的 `/api` 代理访问绑定在 `127.0.0.1:8787` 的 FastAPI。`server/bff/app.py` 注册路由并统一错误响应，`kugou.py` 通过异步 HTTP 客户端调用 KuGouMusicApi（默认 `127.0.0.1:3000`）。`session.py` 将酷狗登录态保存在服务端，沿用 `server/.session.json` 格式。启动入口采用单进程，登录态与歌词缓存由该进程共享。
+
+搜索、歌手、取流、歌词、二维码和登出沿用原有前端路径与 JSON 字段。上游请求设置超时，传输失败返回 `502` 与 `message` 字段。非同源浏览器请求仅允许本机 HTTP 来源。`/api/docs` 提供互动接口文档，`pnpm test:server` 使用模拟上游验证接口行为。
+
+FastAPI 检查正整数页码和每页条数、非负毫秒时长及非空二维码标识。参数异常返回 400，登录校验返回 401，无歌词候选返回 404，上游异常或缺失有效正文返回 502。合法空搜索返回 200。健康探测限时 2 秒，业务操作总限时 9 秒，包含二次查询与音质回退。歌词缓存按曲目及专辑音频标识区分，最多 256 条，30 分钟过期，优先淘汰最近最少使用的条目。
 
 ## 6. 已实现 / 未实现
 
@@ -86,7 +102,7 @@
 
 未实现（按里程碑）：
 
-- M2 剩余：增量索引、IndexedDB 持久化、虚拟列表
+- M2 剩余：增量索引、虚拟列表
 - M8：E2E、部署
 
 ## 7. 已知约束

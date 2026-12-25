@@ -5,7 +5,14 @@ export type PlayerEvent = 'LOAD' | 'PLAY' | 'PAUSE' | 'ENDED' | 'ERROR' | 'RESET
 const TABLE: Record<PlayerStatus, Partial<Record<PlayerEvent, PlayerStatus>>> = {
   idle: { LOAD: 'loading', RESET: 'idle' },
   loading: { LOAD: 'loading', PLAY: 'playing', PAUSE: 'paused', ERROR: 'error', RESET: 'idle' },
-  playing: { PLAY: 'playing', PAUSE: 'paused', ENDED: 'ended', ERROR: 'error', RESET: 'idle' },
+  playing: {
+    LOAD: 'loading',
+    PLAY: 'playing',
+    PAUSE: 'paused',
+    ENDED: 'ended',
+    ERROR: 'error',
+    RESET: 'idle',
+  },
   paused: { PLAY: 'playing', LOAD: 'loading', ENDED: 'ended', ERROR: 'error', RESET: 'idle' },
   ended: { PLAY: 'playing', LOAD: 'loading', RESET: 'idle' },
   error: { LOAD: 'loading', PLAY: 'loading', RESET: 'idle' },

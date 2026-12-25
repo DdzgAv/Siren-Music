@@ -63,7 +63,7 @@ export interface MusicSource {
   init(ctx: SourceContext): Promise<void>
   list(): Promise<Track[]>
   getTrack(id: string): Promise<Track | undefined>
-  getStream(track: Track): Promise<StreamHandle>
+  getStream(track: Track, signal?: AbortSignal): Promise<StreamHandle>
   search?(query: string): Promise<Track[]>
   searchPage?(query: string, page?: number): Promise<{ tracks: Track[]; total: number }>
   searchArtists?(query: string): Promise<Artist[]>

@@ -6,7 +6,7 @@
 
 ## 快速开始
 
-完整服务（酷狗 API + BFF + 前端）一条命令：
+完整服务由酷狗 API、FastAPI BFF 和前端组成。安装 [uv](https://docs.astral.sh/uv/getting-started/installation/) 后执行：
 
 ```bash
 pnpm install
@@ -21,7 +21,8 @@ pnpm stop:all     # 全部停止
 ```
 
 > 如果只想跑本地曲库（不要在线音源）：`pnpm dev`。
-> 服务日志在 `.run/`，端口分别是 3000 / 8787 / 8080。
+> 服务日志在 `.run/`，端口分别是 3000 / 8787 / 8080。uv 会准备 Python 环境并按 `server/uv.lock` 安装依赖。
+> 如果迁移前的服务仍在运行，先执行 `pnpm stop:all` 再启动，以切换到 FastAPI。
 
 ## 脚本
 
@@ -37,11 +38,13 @@ pnpm stop:all     # 全部停止
 | `pnpm test` | Vitest 单测 |
 | `pnpm lint` | ESLint |
 | `pnpm format` | Prettier |
-| `pnpm server` | 启动 BFF（:8787，在线音源用） |
+| `pnpm server` | 启动 FastAPI BFF（:8787，在线音源用） |
+| `pnpm test:server` | 运行 FastAPI 接口测试 |
+| `pnpm server:node` | 回退运行旧 Node.js BFF（先停止 FastAPI） |
 
 ## 在线音源
 
-在线搜索需要 KuGouMusicApi 和 BFF。`pnpm start:all` 会自动拉起它们。
+在线搜索需要 KuGouMusicApi 和 FastAPI BFF。`pnpm start:all` 会自动拉起它们。FastAPI 的接口文档位于 `http://127.0.0.1:8787/api/docs`，配置可参考 `server/.env.example`。本地音频仍由浏览器授权后读取。
 
 第一次使用需要准备 KuGouMusicApi：
 
@@ -90,6 +93,8 @@ src/
 ├── views/       页面
 ├── styles/      设计令牌与全局样式
 └── utils/       纯函数
+server/bff/      FastAPI 路由、酷狗适配与会话存储
+server/tests/    FastAPI 接口测试
 tests/unit/      Vitest
 docs/            需求、架构、任务卡
 ```
@@ -98,6 +103,7 @@ docs/            需求、架构、任务卡
 
 - Node 20+
 - pnpm
+- uv 和 Python 3.12+（启动在线网关时需要，uv 可准备 Python）
 - Chrome / Edge（Safari、Firefox 不支持目录句柄）
 - TypeScript 固定 5.9.x（vue-tsc 暂不兼容 TS 7）
 

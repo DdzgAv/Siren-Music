@@ -51,6 +51,7 @@
 | [M7-01 在线音源 BFF](M7-01-http-source.md) | M7 | 已完成 |
 | [M8-01 曲库持久化](M8-01-persistence.md) | M8 | 已完成 |
 | [M8-02 队列与进度持久化](M8-02-player-persistence.md) | M8 | 已完成 |
+| [M8-03 曲库、播放与网关回归](M8-03-playback-regression.md) | M8 | 实现完成，真实上游待验收 |
 | [M9-01 播放条/歌词页/视频弹窗改版](M9-01-player-ui.md) | M9 | 已完成 |
 | [M9-02 单文件导入持久化](M9-02-single-file-restore.md) | M9 | 已完成 |
 | [M9-03 歌曲左拉删除](M9-03-swipe-delete.md) | M9 | 已完成 |

@@ -10,16 +10,14 @@ import {
   pickMusicDirectory,
 } from '@/adapters/fs'
 import { scanFiles, scanLocalDirectory } from '@/sources/local/scanner'
-import { saveLibrarySnapshot } from '@/services/library-db'
+import { persistLibraryChanges } from '@/services/library-persistence'
 import { getRoots } from '@/sources/local/roots'
-import { getStandaloneFiles, rememberStandaloneFiles } from '@/sources/local/standalone'
-import { getFileHandle, rememberFile } from '@/sources/local/file-index'
-import {
-  ensureReadPermission,
-  rebuildFileIndex,
-  restoreStandaloneHandles,
-} from '@/sources/local/restore'
-import { extractCoverDataUrl, withCoverDataUrls } from '@/services/cover-cache'
+import { getStandaloneFiles } from '@/sources/local/standalone'
+import { getFileHandle } from '@/sources/local/file-index'
+import { restoreAccessIndex } from '@/sources/local/restore'
+import { fileKey } from '@/sources/local/origins'
+import type { PickedFileHandle } from '@/types/fs'
+import { extractCoverDataUrl } from '@/services/cover-cache'
 import { useNotice } from '@/composables/useNotice'
 import TrackList from '@/components/library/TrackList.vue'
 import PlaylistCard from '@/components/library/PlaylistCard.vue'
@@ -116,14 +114,14 @@ async function chooseFolder() {
     if (!handle) return
     library.addFolder(handle.name)
     library.beginScan()
-    const total = library.progress.total
 
     const tracks = await scanLocalDirectory(handle, {
       onProgress: (progress) => library.updateScan(progress),
     })
 
+    const total = library.progress.total
     const added = library.addTracks(tracks)
-    await persistLibrary()
+    if (!(await persistLibrary())) return
     const skipped = Math.max(total - tracks.length, 0)
     notify(
       added > 0
@@ -136,14 +134,14 @@ async function chooseFolder() {
   }
 }
 
-async function scanAndAdd(files: File[]) {
+async function scanAndAdd(files: File[], handles?: PickedFileHandle[]) {
   if (files.length === 0) return
 
   library.beginScan()
   try {
-    const tracks = await scanFiles(files, (progress) => library.updateScan(progress))
+    const tracks = await scanFiles(files, (progress) => library.updateScan(progress), handles)
     const added = library.addTracks(tracks)
-    await persistLibrary()
+    if (!(await persistLibrary())) return
     notify(added > 0 ? `已添加 ${added} 首歌曲` : '没有新的歌曲（可能已经导入过）')
   } catch {
     library.setStatus('idle')
@@ -171,14 +169,12 @@ async function chooseFiles() {
       try {
         files.push(await handle.getFile())
         valid.push(handle)
-        rememberFile(handle.name, handle)
       } catch {
         // 单个文件读取失败不影响其他文件
       }
     }
 
-    rememberStandaloneFiles(valid)
-    await scanAndAdd(files)
+    await scanAndAdd(files, valid)
   } catch {
     notify('选择文件失败，请重试')
   }
@@ -218,16 +214,12 @@ onBeforeUnmount(() => {
 })
 
 async function persistLibrary() {
-  const tracks = await withCoverDataUrls(library.tracks)
   try {
-    await saveLibrarySnapshot({
-      tracks,
-      roots: getRoots(),
-      files: getStandaloneFiles(),
-      savedAt: Date.now(),
-    })
+    await persistLibraryChanges(library.tracks)
+    return true
   } catch {
-    // 隐私模式等场景下写入失败，不影响当前会话
+    notify('曲库保存失败，本次更改可能在刷新后丢失，请检查浏览器存储空间')
+    return false
   }
 }
 
@@ -242,7 +234,7 @@ async function recoverMissingCovers() {
     while (cursor < missing.length) {
       const track = missing[cursor]
       cursor += 1
-      const handle = getFileHandle(track.nativeId)
+      const handle = getFileHandle(fileKey(track))
       if (!handle) continue
       try {
         const dataUrl = await extractCoverDataUrl(await handle.getFile())
@@ -256,7 +248,7 @@ async function recoverMissingCovers() {
   await Promise.all(Array.from({ length: 4 }, worker))
   if (covers.size > 0) {
     library.applyCovers(covers)
-    await persistLibrary()
+    return persistLibrary()
   }
 }
 
@@ -271,19 +263,13 @@ async function restoreAccess() {
 
   restoring.value = true
   try {
-    let granted = 0
-    for (const root of roots) {
-      if (await ensureReadPermission(root)) granted += 1
-    }
-    const fileCount = await restoreStandaloneHandles(files)
-    if (granted === 0 && fileCount === 0) {
-      notify('未获得文件访问权限')
-      return
-    }
-    const count = await rebuildFileIndex(roots, library.tracks)
-    await recoverMissingCovers()
-    library.setNeedsAccess(false)
-    notify(`已恢复 ${granted} 个文件夹、${count + fileCount} 个文件`)
+    const { granted, denied, restored, ambiguous } = await restoreAccessIndex(roots, files, library.tracks)
+    const missing = library.tracks.filter((track) => !getFileHandle(fileKey(track))).length
+    library.setNeedsAccess(missing > 0 || denied > 0)
+    if ((await recoverMissingCovers()) === false) return
+    if (ambiguous) notify('旧曲库有重名或无法确认来源的文件，请授权所有目录或重新导入')
+    else if (denied || missing) notify(`已恢复 ${restored} 个文件，${denied} 个来源不可用，${missing} 首待恢复`)
+    else notify(`已恢复 ${granted} 个文件夹、${restored} 个文件`)
   } catch {
     notify('恢复访问失败，请重新导入')
   } finally {

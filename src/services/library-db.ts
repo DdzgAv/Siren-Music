@@ -6,6 +6,8 @@ export interface LibrarySnapshot {
   roots: PickedDirectoryHandle[]
   /** 单文件导入的句柄（没有目录句柄时也能恢复） */
   files?: PickedFileHandle[]
+  rootKeys?: string[]
+  fileKeys?: string[]
   savedAt: number
 }
 
@@ -31,13 +33,16 @@ function openDb(): Promise<IDBDatabase> {
 
 export async function saveLibrarySnapshot(snapshot: LibrarySnapshot): Promise<void> {
   const db = await openDb()
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readwrite')
-    tx.objectStore(STORE).put(snapshot, KEY)
-    tx.oncomplete = () => resolve()
-    tx.onerror = () => reject(tx.error)
-  })
-  db.close()
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE, 'readwrite')
+      tx.oncomplete = () => resolve()
+      tx.onabort = () => reject(tx.error ?? new Error('曲库保存已中止'))
+      tx.objectStore(STORE).put(snapshot, KEY)
+    })
+  } finally {
+    db.close()
+  }
 }
 
 export async function loadLibrarySnapshot(): Promise<LibrarySnapshot | undefined> {

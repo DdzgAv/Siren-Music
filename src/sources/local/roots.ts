@@ -1,21 +1,13 @@
 import type { PickedDirectoryHandle } from '@/types/fs'
+import { createOrigins } from './origins'
 
-const roots: PickedDirectoryHandle[] = []
-
-export function rememberRoot(handle: PickedDirectoryHandle): void {
-  if (roots.some((item) => item.name === handle.name)) return
-  roots.push(handle)
-}
-
-export function getRoots(): PickedDirectoryHandle[] {
-  return [...roots]
-}
-
-export function restoreRoots(handles: PickedDirectoryHandle[]): void {
-  roots.length = 0
-  for (const handle of handles) roots.push(handle)
-}
+const roots = createOrigins<PickedDirectoryHandle>()
+export const rememberRoot = roots.remember
+export const getRoots = roots.handles
+export const getRootKeys = roots.keys
+export const rootPrefix = roots.prefix
+export const restoreRoots = roots.restore
 
 export function clearRoots(): void {
-  roots.length = 0
+  restoreRoots([])
 }

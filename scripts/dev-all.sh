@@ -47,12 +47,18 @@ fi
 if port_busy 8787; then
   info "BFF 已在 8787 运行，跳过"
 else
-  info "启动 BFF"
+  info "准备 FastAPI BFF（首次运行会安装锁定的 Python 依赖）"
   cd "$ROOT"
-  nohup node --env-file-if-exists=server/.env server/index.mjs > "$RUN/bff.log" 2>&1 &
+  if ! command -v uv >/dev/null 2>&1; then
+    warn "找不到 uv，请安装后重试。只需要本地曲库时可用 pnpm dev。"
+    exit 1
+  fi
+  uv sync --project server --locked --no-dev
+  nohup bash -c 'cd server && exec .venv/bin/python -m bff' > "$RUN/bff.log" 2>&1 &
   echo $! > "$RUN/bff.pid"
   if ! wait_http "http://127.0.0.1:8787/api/health"; then
-    warn "BFF 没有按时响应，看日志：$RUN/bff.log"
+    warn "FastAPI BFF 没有按时响应，看日志：$RUN/bff.log"
+    exit 1
   fi
 fi
 

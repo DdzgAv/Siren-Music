@@ -5,6 +5,8 @@
 完成摘要：`server/index.mjs` BFF（health/search/url/lyric/QR 登录/登出，cookie 持久化）+ `sources/http` + 搜索结果页 + 扫码登录弹窗；取流默认 128k（320 自动回退），设备 cookie 不参与取流签名；在线歌词走酷狗两步接口；新增歌手搜索（圆圈选择）与歌曲分页；52 个单测。
 关联需求：FR-10.1 ~ FR-10.5、§6
 
+FastAPI 迁移后，默认网关入口改为 `server/bff/`，继续使用既有 `/api` 接口与会话格式。运行 `pnpm test:server` 验证搜索、取流回退、歌词缓存、扫码会话、登出与失败响应。下文保留 M7 原任务的设计背景。
+
 ## 背景
 
 本地曲库完成后，接入在线音源。默认酷狗（`MakcRe/KuGouMusicApi`），落雪（LX）只留 Provider 接口。注意：实测取播放地址会被风控（`20028`），必须做登录与降级。

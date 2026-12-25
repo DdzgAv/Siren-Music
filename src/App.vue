@@ -47,8 +47,8 @@ onMounted(async () => {
   try {
     const snapshot = await loadLibrarySnapshot()
     if (!snapshot?.tracks?.length) return
-    restoreRoots(snapshot.roots ?? [])
-    restoreStandaloneFiles(snapshot.files ?? [])
+    restoreRoots(snapshot.roots ?? [], snapshot.rootKeys)
+    restoreStandaloneFiles(snapshot.files ?? [], snapshot.fileKeys)
     const restorable = (snapshot.roots?.length ?? 0) + (snapshot.files?.length ?? 0)
     library.setRestored(snapshot.tracks, restorable > 0)
     if (restorable === 0) {

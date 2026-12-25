@@ -1,5 +1,6 @@
 import type { MusicSource, StreamHandle, Track } from '@/core/source/types'
 import { getExtension } from './audio-file'
+import { fileKey } from './origins'
 import { getFileHandle } from './file-index'
 
 const MIME_BY_FORMAT: Record<string, string> = {
@@ -31,7 +32,7 @@ export const localSource: MusicSource = {
   },
 
   async getStream(track: Track): Promise<StreamHandle> {
-    const handle = getFileHandle(track.nativeId)
+    const handle = getFileHandle(fileKey(track))
     if (!handle) {
       throw new Error('文件句柄已失效，请重新导入文件夹')
     }

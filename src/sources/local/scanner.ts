@@ -2,7 +2,8 @@ import type { Track } from '@/core/source/types'
 import type { PickedDirectoryHandle, PickedFileHandle } from '@/types/fs'
 import { parseTrackMetadata } from '@/services/metadata'
 import { buildTrackId, getExtension, isSupportedAudio, stripExtension } from './audio-file'
-import { rememberFile } from './file-index'
+import { indexedPath, rememberFile } from './file-index'
+import { rememberStandalone } from './standalone'
 import { rememberRoot } from './roots'
 
 const PARSE_CONCURRENCY = 4
@@ -29,16 +30,17 @@ async function collectFiles(
   base: string,
   out: FoundFile[],
   recursive: boolean,
+  prefix: string,
   signal?: AbortSignal,
 ): Promise<void> {
   for await (const entry of dir.values()) {
     if (signal?.aborted) return
     const path = base ? `${base}/${entry.name}` : entry.name
     if (entry.kind === 'directory') {
-      if (recursive) await collectFiles(entry, path, out, recursive, signal)
+      if (recursive) await collectFiles(entry, path, out, recursive, prefix, signal)
     } else if (getExtension(entry.name) === 'lrc') {
       // 同名歌词：记进文件索引，播放时按 `<歌曲名>.lrc` 查
-      rememberFile(path, entry)
+      rememberFile(indexedPath(prefix, path), entry)
     } else if (isSupportedAudio(entry.name)) {
       out.push({ handle: entry, path })
     }
@@ -54,10 +56,10 @@ export async function scanLocalDirectory(
   options: ScanOptions = {},
 ): Promise<Track[]> {
   const { recursive = true, onProgress, signal } = options
-  rememberRoot(root)
+  const prefix = await rememberRoot(root)
   const files: FoundFile[] = []
 
-  await collectFiles(root, '', files, recursive, signal)
+  await collectFiles(root, '', files, recursive, prefix, signal)
 
   const total = files.length
   const tracks: Array<Track | undefined> = new Array(total)
@@ -74,11 +76,12 @@ export async function scanLocalDirectory(
 
       try {
         const file = await item.handle.getFile()
-        rememberFile(item.path, item.handle)
+        const key = indexedPath(prefix, item.path)
+        rememberFile(key, item.handle)
         const meta = await parseTrackMetadata(file)
 
         tracks[index] = {
-          id: buildTrackId(item.path),
+          id: buildTrackId(key),
           sourceId: 'local',
           nativeId: item.path,
           title: meta.title ?? stripExtension(item.handle.name),
@@ -111,24 +114,23 @@ export async function scanLocalDirectory(
 export async function scanFiles(
   input: File[],
   onProgress?: (progress: ScanProgress) => void,
+  handles?: PickedFileHandle[],
 ): Promise<Track[]> {
   const tracks: Track[] = []
-  const used = new Set<string>()
 
   for (const [index, file] of input.entries()) {
     if (!isSupportedAudio(file.name)) continue
 
-    let path = file.name
-    if (used.has(path)) path = `${index}-${file.name}`
-    used.add(path)
-
-    rememberFile(path, { kind: 'file', name: file.name, getFile: async () => file })
+    const handle = handles?.[index]
+    const prefix = handle ? await rememberStandalone(handle) : '/' + crypto.randomUUID() + '/'
+    const path = indexedPath(prefix, file.name)
+    rememberFile(path, handle ?? { kind: 'file', name: file.name, getFile: async () => file })
     const meta = await parseTrackMetadata(file)
 
     tracks.push({
       id: buildTrackId(path),
       sourceId: 'local',
-      nativeId: path,
+      nativeId: file.name,
       title: meta.title ?? stripExtension(file.name),
       artist: meta.artist ?? '未知艺术家',
       album: meta.album ?? '未知专辑',

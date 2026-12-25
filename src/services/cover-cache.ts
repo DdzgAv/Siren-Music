@@ -59,11 +59,13 @@ export async function withCoverDataUrls(tracks: Track[]): Promise<Track[]> {
     const slice = tracks.slice(start, start + concurrency)
     const converted = await Promise.all(
       slice.map(async (track) => {
-        if (!track.coverUrl || track.coverUrl.startsWith('data:')) return track
-        if (!track.coverUrl.startsWith('blob:')) return track
-
-        const coverUrl = await makeCoverDataUrl(track.coverUrl)
-        return { ...track, coverUrl }
+        // Pinia 的曲目和嵌套 meta 都可能是 Proxy，IndexedDB 只能克隆普通数据。
+        const plain = { ...track }
+        if (track.meta) plain.meta = { ...track.meta }
+        if (track.coverUrl?.startsWith('blob:')) {
+          plain.coverUrl = await makeCoverDataUrl(track.coverUrl)
+        }
+        return plain
       }),
     )
     result.push(...converted)

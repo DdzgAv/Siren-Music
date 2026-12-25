@@ -65,3 +65,19 @@ export function cycleMode(mode: PlayMode): PlayMode {
   const index = PLAY_MODES.indexOf(mode)
   return PLAY_MODES[(index + 1) % PLAY_MODES.length] ?? 'sequential'
 }
+
+/** 某个音源需要重新登录时，跳过它的剩余条目，最多检查一圈。 */
+export function nextSourceIndex(
+  order: number[],
+  cursor: number,
+  mode: PlayMode,
+  sourceAt: (i: number) => string,
+) {
+  const current = sourceAt(order[cursor])
+  for (let i = 1; i < order.length; i++) {
+    cursor = nextCursor(cursor, order.length, mode === 'repeat-one' ? 'repeat-all' : mode)
+    if (cursor === -1) break
+    if (sourceAt(order[cursor]) !== current) return order[cursor]
+  }
+  return -1
+}

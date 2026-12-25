@@ -41,7 +41,7 @@ export class AudioEngine {
       this.stopLoop()
       this.callbacks.error?.()
     })
-    this.audio.addEventListener('play', () => {
+    this.audio.addEventListener('playing', () => {
       this.callbacks.playing?.()
       this.startLoop()
     })
@@ -53,6 +53,15 @@ export class AudioEngine {
 
   on(callbacks: AudioCallbacks): void {
     this.callbacks = { ...this.callbacks, ...callbacks }
+  }
+
+  reset(): void {
+    this.callbacks = {}
+    if (!this.audio.src) return
+    this.stopLoop()
+    this.audio.pause()
+    this.audio.removeAttribute('src')
+    this.audio.load()
   }
 
   load(src: string): void {

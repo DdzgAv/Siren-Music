@@ -1,34 +1,25 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { getSource } from '@/core/source/registry'
+import { useOnlineSearch } from '@/composables/useOnlineSearch'
 import { usePlayerStore } from '@/stores/player'
 import { useNotice } from '@/composables/useNotice'
 import TrackList from '@/components/library/TrackList.vue'
 import LoginDialog from '@/components/player/LoginDialog.vue'
-import type { Artist, Track } from '@/core/source/types'
 
 const route = useRoute()
 const player = usePlayerStore()
 const { notify } = useNotice()
 
-const songs = ref<Track[]>([])
-const total = ref(0)
-const page = ref(1)
-const artists = ref<Artist[]>([])
-const selectedArtist = ref<Artist | null>(null)
-const artistSongs = ref<Track[]>([])
-const loading = ref(false)
-const loadingMore = ref(false)
-const artistLoading = ref(false)
-const error = ref('')
 const loginOpen = ref(false)
 const loggedIn = ref(false)
 const onlineReady = ref(false)
 
 const keyword = computed(() => String(route.query.q ?? '').trim())
-const visibleTracks = computed(() => (selectedArtist.value ? artistSongs.value : songs.value))
-const remaining = computed(() => Math.max(total.value - songs.value.length, 0))
+const {
+  songs, total, artists, selectedArtist, artistSongs, loading, loadingMore, artistLoading, error,
+  visibleTracks, remaining, loadMore, selectArtist, clearArtist,
+} = useOnlineSearch(keyword)
 
 async function checkHealth() {
   try {
@@ -41,84 +32,6 @@ async function checkHealth() {
   }
 }
 
-async function runSearch(query: string) {
-  selectedArtist.value = null
-  artistSongs.value = []
-  songs.value = []
-  artists.value = []
-  total.value = 0
-  page.value = 1
-  error.value = ''
-
-  if (!query) return
-
-  loading.value = true
-  try {
-    const source = getSource('kugou')
-    if (!source?.searchPage) throw new Error('在线音源未注册')
-
-    const [result, artistList] = await Promise.all([
-      source.searchPage(query, 1),
-      source.searchArtists ? source.searchArtists(query) : Promise.resolve([]),
-    ])
-
-    songs.value = result.tracks
-    total.value = result.total
-    artists.value = artistList
-
-    if (result.tracks.length === 0 && artistList.length === 0) error.value = '没有找到结果'
-  } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : '搜索失败'
-  } finally {
-    loading.value = false
-  }
-}
-
-async function loadMore() {
-  if (loadingMore.value || remaining.value === 0) return
-  loadingMore.value = true
-  try {
-    const source = getSource('kugou')
-    if (!source?.searchPage) return
-    const next = page.value + 1
-    const result = await source.searchPage(keyword.value, next)
-    songs.value = [...songs.value, ...result.tracks]
-    total.value = result.total
-    page.value = next
-  } catch (cause) {
-    notify(cause instanceof Error ? cause.message : '加载失败')
-  } finally {
-    loadingMore.value = false
-  }
-}
-
-async function selectArtist(artist: Artist) {
-  if (selectedArtist.value?.id === artist.id) {
-    selectedArtist.value = null
-    artistSongs.value = []
-    return
-  }
-
-  selectedArtist.value = artist
-  artistLoading.value = true
-  artistSongs.value = []
-
-  try {
-    const source = getSource('kugou')
-    if (!source?.getArtistSongs) throw new Error('音源不支持歌手歌曲')
-    artistSongs.value = await source.getArtistSongs(artist.id)
-  } catch (cause) {
-    notify(cause instanceof Error ? cause.message : '歌手歌曲加载失败')
-  } finally {
-    artistLoading.value = false
-  }
-}
-
-function clearArtist() {
-  selectedArtist.value = null
-  artistSongs.value = []
-}
-
 function play(index: number) {
   void player.playQueue(visibleTracks.value, index)
 }
@@ -127,8 +40,6 @@ function onLoginSuccess() {
   loggedIn.value = true
   notify('已登录酷狗音乐')
 }
-
-watch(keyword, (value) => void runSearch(value), { immediate: true })
 
 watch(loginOpen, (open) => {
   if (!open) void checkHealth()

@@ -1,13 +1,18 @@
 import type { Artist, MusicSource, StreamHandle, Track } from '@/core/source/types'
 
-async function request<T>(path: string, params: Record<string, string> = {}): Promise<T> {
+async function request<T>(
+  path: string,
+  params: Record<string, string> = {},
+  signal?: AbortSignal,
+): Promise<T> {
   const url = new URL(path, window.location.origin)
   for (const [key, value] of Object.entries(params)) {
     if (value !== '') url.searchParams.set(key, value)
   }
 
-  const response = await fetch(url, { headers: { accept: 'application/json' } })
-  const data = (await response.json().catch(() => ({}))) as { message?: string }
+  const response = await fetch(url, { signal, headers: { accept: 'application/json' } })
+  const data = await response.json().catch(() => null)
+  if (!data || typeof data !== 'object') throw new Error('在线服务返回的数据格式异常')
 
   if (!response.ok) {
     throw new Error(data.message || `请求失败（${response.status}）`)
@@ -89,12 +94,17 @@ export const kugouSource: MusicSource = {
     }
   },
 
-  async getStream(track: Track): Promise<StreamHandle> {
+  async getStream(track: Track, signal?: AbortSignal): Promise<StreamHandle> {
     const albumAudioId = String(track.meta?.albumAudioId ?? '')
-    const data = await request<{ url: string }>(`/api/track/${encodeURIComponent(track.id)}/url`, {
-      albumAudioId,
-      quality: '128',
-    })
+    const data = await request<{ url: string }>(
+      `/api/track/${encodeURIComponent(track.id)}/url`,
+      {
+        albumAudioId,
+        quality: '128',
+      },
+      signal,
+    )
+    if (typeof data.url !== 'string' || !data.url.trim()) throw new Error('未取得可用播放地址')
     return { url: data.url, mimeType: 'audio/mpeg' }
   },
 }
