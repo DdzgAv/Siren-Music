@@ -30,10 +30,14 @@ def records(value):
     return (item for item in value if isinstance(item, dict)) if isinstance(value, list) else ()
 
 
-def check_business_status(body):
+def check_business_status(body, path):
     if body.get('status') in (0, '0') or body.get('success') is False:
         raise UpstreamError
     for field in ('error_code', 'errcode'):
+        # 歌词服务的成功响应同时返回 status=200 和 errcode=200。
+        if (path in ('/search/lyric', '/lyric') and field == 'errcode'
+                and str(body.get('status')) == '200' and str(body.get(field)) == '200'):
+            continue
         if body.get(field) not in (None, 0, '0', ''):
             raise UpstreamError
 
@@ -101,7 +105,7 @@ class Kugou:
                 raise UpstreamError
             # 取流有独立的音质回退和登录错误映射。
             if path != '/song/url':
-                check_business_status(body)
+                check_business_status(body, path)
             self.session.absorb(response.headers.get_list('set-cookie'))
             return body
         except (httpx.HTTPError, ValueError):
@@ -128,7 +132,8 @@ class Kugou:
                 tracks.append(track(
                     hash_, item.get('SongName'), item.get('SingerName'), item.get('AlbumName'),
                     number(item.get('Duration')), 'mp3',
-                    album_audio_id if album_audio_id is not None else item.get('AlbumID'), item.get('Image'),
+                    album_audio_id if album_audio_id is not None else item.get('AlbumID'),
+                    item.get('Image') or item.get('AlbumImage'),
                 ))
         return {'tracks': tracks, 'total': number(data.get('total'), len(tracks))}
 
@@ -159,6 +164,7 @@ class Kugou:
                     hash_, item.get('audio_name') or item.get('songname'), item.get('author_name'),
                     item.get('album_name'), number(item.get('timelength')) / 1000,
                     item.get('extname') or 'mp3', item.get('album_audio_id'),
+                    item.get('sizable_cover') or item.get('cover') or item.get('imgurl'),
                 ))
         return {'tracks': tracks}
 

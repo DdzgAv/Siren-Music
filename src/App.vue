@@ -8,6 +8,7 @@ import VideoLayer from '@/components/player/VideoLayer.vue'
 import VideoDialog from '@/components/player/VideoDialog.vue'
 import AppNotice from '@/components/common/AppNotice.vue'
 import { usePlayerShortcuts } from '@/composables/usePlayerShortcuts'
+import { useQueueCovers } from '@/composables/useQueueCovers'
 import { loadLibrarySnapshot } from '@/services/library-db'
 import { restoreRoots } from '@/sources/local/roots'
 import { restoreStandaloneFiles } from '@/sources/local/standalone'
@@ -23,6 +24,7 @@ const player = usePlayerStore()
 const { notify } = useNotice()
 
 usePlayerShortcuts()
+useQueueCovers()
 
 let persistTimer: ReturnType<typeof setInterval> | null = null
 

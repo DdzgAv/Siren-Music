@@ -57,7 +57,13 @@ function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') close()
 }
 
-onMounted(() => window.addEventListener('keydown', onKeydown))
+onMounted(() => {
+  window.addEventListener('keydown', onKeydown)
+  // 重启后直接打开歌曲详情时，音频还未装载，不会触发 ready。
+  if (player.current && player.status === 'paused' && !player.audioReady && !player.lyrics.length) {
+    void player.loadLyrics(player.current)
+  }
+})
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 

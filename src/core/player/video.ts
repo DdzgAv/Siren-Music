@@ -17,7 +17,9 @@ export interface VideoResolution {
  * 不在任何片段内时 active=false。
  */
 export function resolveVideoTime(segments: VideoSegment[], audioTime: number): VideoResolution {
-  for (const segment of segments) {
+  // 绑定按起点升序保存，重叠位置优先采用刚进入的片段。
+  for (let i = segments.length - 1; i >= 0; i--) {
+    const segment = segments[i]
     if (audioTime >= segment.start && audioTime < segment.end) {
       return {
         active: true,

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { formatDuration } from '@/utils/format'
 import { usePlayerStore } from '@/stores/player'
 import { useVideoStore } from '@/stores/video'
 
@@ -8,7 +9,9 @@ const video = useVideoStore()
 
 const fileInput = ref<HTMLInputElement | null>(null)
 const videoDuration = ref(0)
-const picking = ref(false)
+const selected = ref<File>()
+const preview = ref('')
+const error = ref('')
 
 const start = ref(0)
 const videoEnd = ref(0)
@@ -18,70 +21,62 @@ const trackId = computed(() => track.value?.id ?? '')
 const url = computed(() => (trackId.value ? video.urlFor(trackId.value) : undefined))
 const songDuration = computed(() => player.duration || track.value?.duration || 0)
 
-watch(
-  () => video.dialogOpen,
-  (open) => {
-    if (!open) return
-    start.value = Number(player.progress.toFixed(1))
-    videoEnd.value = 0
-    videoDuration.value = 0
-    if (url.value) loadDuration(url.value)
-  },
-)
+const src = computed(() => preview.value || url.value)
 
-function loadDuration(src: string) {
-  const probe = document.createElement('video')
-  probe.preload = 'metadata'
-  probe.src = src
-  probe.onloadedmetadata = () => {
-    const duration = Number.isFinite(probe.duration) ? probe.duration : 0
-    videoDuration.value = duration
-    videoEnd.value = Math.min(30, duration)
-    probe.removeAttribute('src')
-    probe.load()
-  }
-  probe.load()
+function resetPreview() {
+  if (preview.value) URL.revokeObjectURL(preview.value)
+  selected.value = undefined
+  preview.value = ''
+  error.value = ''
+  videoDuration.value = 0
+  videoEnd.value = 0
 }
 
-function pickFile() {
-  if (!track.value || picking.value) return
-  picking.value = true
-  window.setTimeout(() => {
-    fileInput.value?.click()
-  }, 140)
-  window.setTimeout(() => {
-    picking.value = false
-  }, 320)
+watch([() => video.dialogOpen, trackId], ([open]) => {
+  resetPreview()
+  if (open) start.value = Math.floor(player.progress * 10) / 10
+})
+onBeforeUnmount(resetPreview)
+
+function onMetadata(event: Event) {
+  const element = event.target as HTMLVideoElement
+  if (element.src !== src.value) return
+  if (!Number.isFinite(element.duration) || element.duration <= 0) {
+    error.value = '无法读取视频时长，请重新选择文件'
+    return
+  }
+  videoDuration.value = element.duration
+  videoEnd.value = Math.min(30, element.duration)
 }
 
 function onFile(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   if (file && track.value) {
-    video.attachVideo(track.value.id, file)
-    const src = video.urlFor(track.value.id)
-    if (src) loadDuration(src)
+    resetPreview()
+    selected.value = file
+    preview.value = URL.createObjectURL(file)
   }
   input.value = ''
 }
 
 function addSegment() {
-  if (!track.value || !videoDuration.value) return
-  const from = Math.max(0, Number(start.value) || 0)
-  const length = Math.max(1, Number(videoEnd.value) || 1)
-  video.addSegment(track.value.id, {
+  const id = trackId.value
+  if (!id || !videoDuration.value) return
+  const from = start.value
+  if (songDuration.value && from >= songDuration.value) {
+    error.value = '请选择歌曲结束前的插入点'
+    return
+  }
+  if (selected.value) video.attachVideo(id, selected.value)
+  const length = videoEnd.value === 0 ? videoDuration.value : videoEnd.value
+  video.addSegment(id, {
     start: from,
-    end: from + length,
+    end: Math.min(from + length, songDuration.value || Infinity),
     videoStart: 0,
   })
+  player.seek(from)
   video.closeDialog()
-}
-
-function formatTime(seconds: number): string {
-  const value = Math.max(0, seconds)
-  const min = Math.floor(value / 60)
-  const sec = Math.floor(value % 60)
-  return `${min}:${String(sec).padStart(2, '0')}`
 }
 </script>
 
@@ -94,18 +89,32 @@ function formatTime(seconds: number): string {
             <p class="label">添加视频</p>
             <h2 class="title">ADD VIDEO FOR {{ track?.title ?? '未在播放' }}</h2>
           </div>
-          <button class="close" type="button" aria-label="关闭" @click="video.closeDialog()">×</button>
+          <button class="close" type="button" aria-label="关闭" @click="video.closeDialog()">
+            ×
+          </button>
         </header>
 
         <div class="body">
           <button
             class="picker"
-            :class="{ 'is-picking': picking }"
             type="button"
             :disabled="!track"
             aria-label="选择本地视频"
-            @click="pickFile"
-          ></button>
+            @click="fileInput?.click()"
+          >
+            <video
+              v-if="src"
+              :key="src"
+              :src="src"
+              muted
+              playsinline
+              preload="metadata"
+              @loadedmetadata="onMetadata"
+              @error="error = '无法播放该视频，请尝试 MP4 或 WebM'"
+            ></video>
+            <span v-else>选择本地视频</span>
+          </button>
+          <p v-if="error" role="alert">{{ error }}</p>
 
           <div class="axis-row">
             <span class="axis-label">视频插入点</span>
@@ -118,7 +127,7 @@ function formatTime(seconds: number): string {
               step="0.1"
               aria-label="视频插入点"
             />
-            <span class="axis-value">{{ formatTime(start) }}</span>
+            <span class="axis-value">{{ formatDuration(start) }}</span>
           </div>
 
           <div class="axis-row">
@@ -131,16 +140,12 @@ function formatTime(seconds: number): string {
               :max="videoDuration || 0"
               step="0.1"
               aria-label="视频播放段"
+              :aria-valuetext="videoEnd === 0 ? '全部' : formatDuration(videoEnd)"
             />
-            <span class="axis-value">{{ formatTime(videoEnd) }}</span>
+            <span class="axis-value">{{ videoEnd === 0 ? '全部' : formatDuration(videoEnd) }}</span>
           </div>
 
-          <button
-            class="add"
-            type="button"
-            :disabled="!url || !videoDuration"
-            @click="addSegment"
-          >
+          <button class="add" type="button" :disabled="!src || !videoDuration" @click="addSegment">
             添加该时间段
           </button>
         </div>
@@ -230,6 +235,8 @@ function formatTime(seconds: number): string {
   display: block;
   width: 100%;
   aspect-ratio: 2.05 / 1;
+  padding: 0;
+  color: white;
   border: 1px solid #0a0a0a;
   background: #000;
   cursor: pointer;
@@ -248,28 +255,12 @@ function formatTime(seconds: number): string {
   outline-offset: 3px;
 }
 
-.picker.is-picking {
-  box-shadow: inset 0 0 0 2px #fff;
-  animation: picker-press 0.24s ease;
-}
-
-.picker:disabled {
-  cursor: default;
-}
-
-@keyframes picker-press {
-  0% {
-    transform: scale(1);
-  }
-
-  45% {
-    transform: scale(0.985);
-    background: #1c1c1c;
-  }
-
-  100% {
-    transform: scale(1);
-  }
+.picker video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
 }
 
 .axis-row {

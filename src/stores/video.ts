@@ -78,7 +78,9 @@ export const useVideoStore = defineStore('video', {
     addSegment(trackId: string, segment: VideoSegment) {
       const binding = this.bindings[trackId]
       if (!binding) return
-      binding.segments = [...binding.segments, segment].sort((a, b) => a.start - b.start)
+      binding.enabled = true
+      binding.segments = [...binding.segments.filter((item) => item.start !== segment.start), segment]
+        .sort((a, b) => a.start - b.start)
       this.persist()
     },
 

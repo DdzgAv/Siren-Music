@@ -36,7 +36,7 @@ function onSearch(event: KeyboardEvent) {
         <circle cx="8.5" cy="8.5" r="5.5" />
         <path d="m13 13 4 4" />
       </svg>
-      <input type="search" placeholder="SEARCH" @keyup.enter="onSearch" />
+      <input type="search" placeholder="Search" autocapitalize="none" spellcheck="false" @keyup.enter="onSearch" />
     </label>
   </header>
 </template>
@@ -177,10 +177,10 @@ function onSearch(event: KeyboardEvent) {
   border: 0;
   outline: 0;
   background: transparent;
-  font-family: var(--font-display);
-  font-size: 10px;
+  font-family: var(--font-sans);
+  font-size: 12px;
   letter-spacing: 0.16em;
-  text-transform: uppercase;
+  text-transform: none;
 }
 
 .search input::placeholder {

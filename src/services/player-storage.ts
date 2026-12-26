@@ -17,7 +17,14 @@ export function savePlayerSnapshot(snapshot: PlayerSnapshot): void {
   try {
     const safe: PlayerSnapshot = {
       ...snapshot,
-      queue: snapshot.queue.map((track) => ({ ...track, coverUrl: undefined })),
+      queue: snapshot.queue.map((track) => ({
+        ...track,
+        // 本地缩略图由 IndexedDB 保存。酷狗只有在线图片地址，须随队列恢复。
+        coverUrl:
+          track.sourceId === 'kugou' && /^https?:\/\//i.test(track.coverUrl ?? '')
+            ? track.coverUrl
+            : undefined,
+      })),
     }
     localStorage.setItem(STORAGE_KEY, JSON.stringify(safe))
   } catch {

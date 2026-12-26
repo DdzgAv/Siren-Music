@@ -39,3 +39,8 @@ describe('needsCorrection', () => {
     expect(needsCorrection(1, 1.05, 0.01)).toBe(true)
   })
 })
+
+it('starts a later inserted video at its own offset when segments overlap', () => {
+  const clips = [...segments, { start: 45, end: 52, videoStart: 0 }]
+  expect(resolveVideoTime(clips, 45)).toEqual({ active: true, videoTime: 0 })
+})

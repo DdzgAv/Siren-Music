@@ -161,3 +161,21 @@ async def test_error_contract_documented(tmp_path):
         assert {'4XX', '502'} <= statuses.keys()
         assert '422' not in statuses
         assert schema['components']['schemas']['ErrorResponse']['required'] == ['message']
+
+
+async def test_lyric_success_code_is_scoped_to_lyrics(tmp_path):
+    def respond(request):
+        if request.url.path == '/search/lyric':
+            return httpx.Response(200, json={
+                'status': 200, 'errcode': 200, 'info': 'OK',
+                'candidates': [{'id': 1, 'accesskey': 'test'}],
+            })
+        if request.url.path == '/lyric':
+            return httpx.Response(200, json={
+                'status': '200', 'errcode': '200', 'decodeContent': '[00:00]test',
+            })
+        return httpx.Response(200, json={'status': 200, 'errcode': 200, 'data': {'lists': []}})
+
+    async with gateway(tmp_path, respond) as client:
+        assert (await client.get('/api/track/test/lyric')).json() == {'lyric': '[00:00]test'}
+        assert (await client.get('/api/search?q=test')).status_code == 502
