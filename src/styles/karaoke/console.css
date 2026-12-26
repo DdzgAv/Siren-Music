@@ -161,3 +161,25 @@ audio {
   text-decoration: underline;
   text-underline-offset: 4px;
 }
+dialog {
+  width: min(410px, 92vw);
+  padding: 28px;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--ink);
+}
+dialog::backdrop {
+  background: rgb(10 10 10 / 38%);
+}
+dialog h2 {
+  margin: 0;
+  font-size: 22px;
+}
+dialog p {
+  font-size: 14px;
+}
+dialog div {
+  display: flex;
+  gap: 12px;
+  margin-top: 24px;
+}

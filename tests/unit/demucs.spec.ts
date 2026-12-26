@@ -5,10 +5,12 @@ import { flushPromises } from '@vue/test-utils'
 import { usePlayerStore } from '@/stores/player'
 import { useDemucs } from '@/composables/useDemucs'
 import { loadBacking, saveBacking, removeBacking } from '@/services/recording-db'
-import { getSeparationInput, separateBacking } from '@/services/demucs'
+import { readAudioDuration } from '@/adapters/audio/duration'
+import { getSeparationInput, separateBacking, onlineBackingKey } from '@/services/demucs'
 import { clearFileIndex, rememberFile } from '@/sources/local/file-index'
 import type { Track } from '@/core/source/types'
 
+vi.mock('@/adapters/audio/duration', () => ({ readAudioDuration: vi.fn(async () => 12) }))
 vi.mock('@/services/recording-db', () => ({
   loadBacking: vi.fn(async () => undefined),
   saveBacking: vi.fn(async () => {}),
@@ -116,6 +118,78 @@ describe('本地 AI 伴奏', () => {
     await job
     await flushPromises()
     expect(saveBacking).not.toHaveBeenCalled()
+    expect(state.url.value).toBe('')
+    expect(state.busy.value).toBe(false)
+    owner.stop()
+  })
+})
+
+describe('酷狗曲目关联本地音频', () => {
+  const online = { ...song, sourceId: 'kugou', id: 'ABC', nativeId: 'ABC' }
+
+  it('同名不同歌曲分开保存，Hash 的大小写不影响匹配', () => {
+    expect(onlineBackingKey(online)).toBe(onlineBackingKey({ ...online, id: 'abc' }))
+    expect(onlineBackingKey(online)).not.toBe(onlineBackingKey({ ...online, id: 'def' }))
+  })
+
+  it('首次未关联不取音频，只分离手选文件，重新进入直接复用 WAV', async () => {
+    const { player, state, owner, fetcher } = session()
+    player.current = online
+    vi.mocked(player.hasKaraokeBacking).mockReturnValue(false)
+    await state.generate()
+    expect(state.url.value).toBe('')
+    expect(fetcher).not.toHaveBeenCalled()
+    const chosen = file('chosen')
+    await state.generate(chosen)
+    expect(fetcher).toHaveBeenCalledWith(
+      'http://127.0.0.1:8787/api/karaoke/separate',
+      expect.objectContaining({ body: chosen }),
+    )
+    expect(saveBacking).toHaveBeenCalledWith(
+      expect.objectContaining({ key: onlineBackingKey(online) }),
+      expect.any(Blob),
+    )
+    player.audioReady = false
+    expect(state.url.value).toBe('blob:wav')
+    owner.stop()
+
+    const next = effectScope()
+    const restored = next.run(useDemucs)!
+    vi.mocked(loadBacking).mockResolvedValueOnce(new Blob(['cached']))
+    await restored.generate()
+    expect(restored.url.value).toBe('blob:wav')
+    expect(fetcher).toHaveBeenCalledOnce()
+    await restored.remove()
+    expect(removeBacking).toHaveBeenCalledWith(onlineBackingKey(online))
+    expect(restored.url.value).toBe('')
+    next.stop()
+  })
+
+  it('时长不一致或文件类型不支持时不启动分离', async () => {
+    const { player, state, owner, fetcher } = session()
+    player.current = online
+    vi.mocked(readAudioDuration).mockResolvedValueOnce(15)
+    await state.generate(file('wrong'))
+    expect(state.message.value).toContain('时长')
+    await state.generate(new File(['unknown'], 'unrelated.txt'))
+    expect(state.message.value).toContain('WAV')
+    expect(fetcher).not.toHaveBeenCalled()
+    owner.stop()
+  })
+
+  it('切到同名歌曲后丢弃旧缓存的延迟响应', async () => {
+    const { player, state, owner } = session()
+    player.current = online
+    let finish!: (blob: Blob) => void
+    vi.mocked(loadBacking).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+    )
+    const job = state.generate()
+    player.current = { ...online, id: 'def' }
+    finish(new Blob(['old']))
+    await job
     expect(state.url.value).toBe('')
     expect(state.busy.value).toBe(false)
     owner.stop()

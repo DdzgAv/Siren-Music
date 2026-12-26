@@ -50,7 +50,7 @@ function openLyrics() {
 
 function openKaraoke() {
   if (!player.current) {
-    notify('先播放一首歌再进入 K 歌')
+    void router.push('/karaoke/live')
     return
   }
   void router.push('/karaoke')
@@ -119,7 +119,7 @@ function openKaraoke() {
         </svg>
       </button>
 
-      <button class="ctrl" type="button" aria-label="K歌" title="K歌" :disabled="!player.current" @click="openKaraoke">
+      <button class="ctrl" type="button" aria-label="K歌" title="K歌" @click="openKaraoke">
         <svg viewBox="0 0 20 20" aria-hidden="true">
           <rect x="8" y="3" width="4" height="9" rx="2" />
           <path d="M5 10a5 5 0 0 0 10 0M10 15v4M7 19h6" />

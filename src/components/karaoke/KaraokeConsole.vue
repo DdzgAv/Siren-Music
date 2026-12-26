@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, toRefs, type UnwrapRef } from 'vue'
+import { computed, ref, toRefs, type UnwrapRef } from 'vue'
 import type { useKaraokeMicrophone } from '@/composables/useKaraokeMicrophone'
 import type { useKaraokeRecording } from '@/composables/useKaraokeRecording'
 import { formatDuration } from '@/utils/format'
@@ -11,17 +11,21 @@ const props = defineProps<{
   hasBacking: boolean
   aiActive: boolean
   separating: boolean
+  loading?: boolean
   leaving: boolean
+  live?: boolean
 }>()
-defineEmits<{ record: []; reset: []; preview: [] }>()
+defineEmits<{ record: []; submit: []; reset: []; preview: [] }>()
+const dialog = ref<HTMLDialogElement>()
 const backingVolume = defineModel<number>('backingVolume', { required: true })
-const { selectedDevice, monitorEnabled, vocalVolume, reverbAmount, delayAmount } = toRefs(props.mic)
+const { selectedDevice, monitorEnabled, vocalVolume } = toRefs(props.mic)
 
 const recordingDisabled = computed(() => {
   const { leaving, capture, mic } = props
   return (
     leaving ||
-    props.separating ||
+    (!capture.active && (props.separating || props.loading)) ||
+    (props.live && !props.hasBacking && !capture.active) ||
     capture.phase === 'stopping' ||
     (!capture.active && (!mic.micEnabled || !capture.supported || capture.preview?.unsaved))
   )
@@ -30,10 +34,14 @@ const recordingHint = computed(() => {
   const { capture, mic, hasBacking } = props
   if (capture.message) return capture.message
   if (!capture.supported) return '当前浏览器不支持录音'
+  if (props.loading && !capture.active) return '等待歌曲加载完成'
   if (props.separating) return '等待伴奏分离完成或取消后录音'
+  if (props.live && !hasBacking) return '先共享授权音源标签页'
   if (!mic.micEnabled) return '开启麦克风后可录音'
-  if (props.aiActive) return '人声与 AI 伴奏分轨保存，静音仍会录制'
-  return hasBacking ? '人声与底轨分轨保存，静音仍会录制' : '仅录制人声，保存到本机'
+  if (!hasBacking) return '当前仅录人声，提交后可调音并导出 WAV'
+  return capture.active
+    ? '歌曲结束后自动进入调音，也可提前提交'
+    : '提交后自动合成人声与伴奏，可调音并导出 WAV'
 })
 </script>
 
@@ -98,17 +106,16 @@ const recordingHint = computed(() => {
 
     <section class="console-block">
       <div class="section-head">
-        <h2>音效 <span>MIX</span></h2>
+        <h2>跟唱音量 <span>MONITOR</span></h2>
         <button type="button" aria-label="重置音效" @click="$emit('reset')">重置</button>
       </div>
       <MixSlider v-model="vocalVolume" label="人声" />
       <MixSlider
         v-model="backingVolume"
-        :label="aiActive ? '伴奏' : '底轨'"
+        :label="aiActive || live ? '伴奏' : '底轨'"
         :disabled="!hasBacking"
       />
-      <MixSlider v-model="reverbAmount" label="混响" />
-      <MixSlider v-model="delayAmount" label="延迟" />
+      <p>原唱与伴奏只切换跟唱声音，录后可单独调音。</p>
     </section>
 
     <section class="console-block">
@@ -127,10 +134,18 @@ const recordingHint = computed(() => {
         :class="{ 'btn--ghost': !capture.active, 'is-recording': capture.active }"
         type="button"
         :disabled="recordingDisabled"
-        @click="$emit('record')"
+        @click="capture.active ? dialog?.showModal() : $emit('record')"
       >
-        {{ capture.phase === 'stopping' ? '正在保存…' : capture.active ? '停止录音' : '开始录音' }}
+        {{ capture.phase === 'stopping' ? '正在收尾…' : capture.active ? '确认提交' : '开始录音' }}
       </button>
+      <dialog v-if="capture.active" ref="dialog" aria-labelledby="finish-title" @keydown.stop>
+        <h2 id="finish-title">确认提前结束演唱？</h2>
+        <p>歌曲尚未结束。提交后将停止录音，进入调音页。</p>
+        <div>
+          <button type="button" class="btn btn--ghost" @click="dialog?.close()">继续演唱</button>
+          <button type="button" class="btn" @click="$emit('submit')">结束并提交</button>
+        </div>
+      </dialog>
       <p role="status" :class="{ error: capture.preview?.unsaved }">{{ recordingHint }}</p>
       <RouterLink
         v-if="capture.editableId"

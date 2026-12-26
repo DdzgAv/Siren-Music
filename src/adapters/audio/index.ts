@@ -35,6 +35,7 @@ export class AudioEngine {
   private raf = 0
   private lastTick = 0
   private callbacks: AudioCallbacks = {}
+  private followRecording?: (audio: HTMLAudioElement) => void
   private karaoke: KaraokeGraph | null = null
 
   constructor() {
@@ -98,6 +99,7 @@ export class AudioEngine {
       this.unload(previous)
     }
     this.audio.src = src
+    this.followRecording?.(this.audio)
     this.attachBacking()
     this.audio.load()
   }
@@ -205,6 +207,32 @@ export class AudioEngine {
   setKaraokeBackingVolume(value: number): void {
     const graph = this.karaoke
     if (graph) setGain(graph.backing.gain, value, graph.ctx.currentTime)
+  }
+
+  // 录制支路始终跟随同一时间轴。切换监听增益或重新加载关联曲目都不改变录制内容。
+  recordingSource(stem?: AudioBuffer) {
+    const graph = this.karaoke
+    if (!graph) return
+    if (!stem) {
+      if (this.hasKaraokeBacking() && graph.source) return { node: graph.source, original: true }
+      return
+    }
+    const node = graph.ctx.createGain()
+    let player: StemPlayer | undefined
+    this.followRecording = (audio) => {
+      player?.dispose()
+      player = new StemPlayer(audio, node)
+      player.set(stem)
+    }
+    this.followRecording(this.audio)
+    return {
+      node,
+      original: false,
+      release: () => {
+        player?.dispose()
+        this.followRecording = undefined
+      },
+    }
   }
 
   getKaraokeInput(): GainNode | undefined {

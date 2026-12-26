@@ -158,7 +158,8 @@
     padding-inline: 18px;
   }
   .karaoke-top {
-    gap: 12px;
+    gap: 10px;
+    flex-wrap: wrap;
     min-height: 58px;
     margin-bottom: 18px;
   }

@@ -9,8 +9,15 @@ import {
   requestMicrophone,
 } from '@/adapters/audio/microphone'
 
-export function useKaraokeMicrophone(prepareAudio: () => Promise<boolean>) {
-  const player = usePlayerStore()
+type MicBus = Pick<
+  ReturnType<typeof usePlayerStore>,
+  'getKaraokeContext' | 'getKaraokeRecordDestination'
+>
+
+export function useKaraokeMicrophone(
+  prepareAudio: () => Promise<boolean>,
+  player: MicBus = usePlayerStore(),
+) {
   const { notify } = useNotice()
   let pending: AbortController | null = null
   const error = ref('')

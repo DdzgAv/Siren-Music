@@ -14,5 +14,7 @@ export interface RecordingStems {
 export interface StemInputs {
   voice: AudioNode
   backing: AudioNode
+  original?: boolean
+  release?: () => void
   levels: () => MixLevels
 }

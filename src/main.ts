@@ -6,13 +6,20 @@ import router from '@/router'
 import { registerBuiltinSources } from '@/sources'
 import '@/styles/main.css'
 
-const app = createApp(App)
-const pinia = createPinia()
+// 音源标签页不挂载主播放器，避免恢复队列、抢占快捷键或覆盖播放快照。
+if (location.pathname === '/karaoke/source') {
+  void import('@/views/AuthorizedAudioView.vue').then(({ default: view }) =>
+    createApp(view).mount('#app'),
+  )
+} else {
+  const app = createApp(App)
+  const pinia = createPinia()
 
-pinia.use(piniaPluginPersistedstate)
-app.use(pinia)
-app.use(router)
+  pinia.use(piniaPluginPersistedstate)
+  app.use(pinia)
+  app.use(router)
 
-registerBuiltinSources()
+  registerBuiltinSources()
 
-app.mount('#app')
+  app.mount('#app')
+}

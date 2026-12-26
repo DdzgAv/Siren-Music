@@ -1,6 +1,21 @@
+import { readAudioDuration } from '@/adapters/audio/duration'
 import type { Track } from '@/core/source/types'
 import { getFileHandle } from '@/sources/local/file-index'
 import { fileKey } from '@/sources/local/origins'
+
+export function onlineBackingKey(track: Track) {
+  if (track.sourceId !== 'kugou' || !track.id) throw new Error('无法识别酷狗歌曲')
+  return 'htdemucs-v1:kugou:' + track.id.toLowerCase()
+}
+
+export async function checkLinkedFile(file: File, duration: number, signal: AbortSignal) {
+  if (!/\.(wav|mp3|flac)$/i.test(file.name)) throw new Error('请选择 WAV、MP3 或 FLAC 文件')
+  if (!file.size || file.size > 128 * 1024 * 1024) throw new Error('请选择 128 MB 以内的非空文件')
+  const seconds = await readAudioDuration(file, signal)
+  if (seconds > 600) throw new Error('AI 分离支持 10 分钟以内的歌曲')
+  if (duration > 0 && Math.abs(seconds - duration) > 2)
+    throw new Error('文件与当前歌曲时长相差超过 2 秒，请选择同一版本')
+}
 
 export async function getSeparationInput(track: Track) {
   if (track.sourceId !== 'local') throw new Error('仅支持导入的本地歌曲')

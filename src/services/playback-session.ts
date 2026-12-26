@@ -3,6 +3,7 @@ import { getSource } from '@/core/source/registry'
 import type { Track } from '@/core/source/types'
 
 interface LoadEvents extends AudioCallbacks {
+  backingUrl?: string
   ready: () => void
   failed: (message: string) => void
   interrupted: (blocked: boolean) => void
@@ -11,6 +12,7 @@ interface LoadEvents extends AudioCallbacks {
 /** 每次载入拥有独立的请求、计时器和 Blob。作废后不能再操作下一首的资源。 */
 export class PlaybackSession {
   engine?: AudioEngine
+  onRecordingEnd?: () => boolean
   private request?: AbortController
   private release?: () => void
   private timer?: ReturnType<typeof setTimeout>
@@ -44,7 +46,11 @@ export class PlaybackSession {
     try {
       const source = getSource(track.sourceId)
       if (!source) throw new Error('未注册的音源：' + track.sourceId)
-      const stream = await source.getStream(track, signal)
+      // 伴奏 URL 由 K 歌页面持有，切回原唱时仍可复用。队列始终保存原曲身份。
+      const stream =
+        events.backingUrl?.startsWith('blob:') && track.sourceId === 'kugou'
+          ? { url: events.backingUrl, revoke: undefined }
+          : await source.getStream(track, signal)
       if (signal.aborted) {
         stream.revoke?.()
         return
@@ -53,6 +59,9 @@ export class PlaybackSession {
       const audio = this.audio()
       audio.on({
         ...events,
+        ended: () => {
+          if (!this.onRecordingEnd?.()) events.ended?.()
+        },
         loaded: (duration) => {
           if (!autoplay) this.clearDeadline()
           events.loaded?.(duration)

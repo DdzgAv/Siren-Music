@@ -1,3 +1,4 @@
+import { renderInterruptedTake, type KaraokeTake } from '@/services/karaoke-take'
 import { computed, ref, shallowRef } from 'vue'
 import { recordingFileName, startAudioRecording } from '@/adapters/audio/recording'
 import { startStems } from '@/adapters/audio/stem-recording'
@@ -7,7 +8,9 @@ import { saveRecording, type RecordingInfo } from '@/services/recording-db'
 
 const MAX_DURATION_SECONDS = 600
 
-export function useKaraokeRecording() {
+export function useKaraokeRecording(onSubmit?: (take: KaraokeTake) => void) {
+  let submitted = false
+  let take: KaraokeTake | undefined
   const phase = ref<'idle' | 'recording' | 'stopping'>('idle')
   const active = computed(() => phase.value === 'recording')
   const seconds = ref(0)
@@ -15,7 +18,7 @@ export function useKaraokeRecording() {
   const preview = shallowRef<{ url: string; fileName: string; unsaved: boolean }>()
   const editableId = ref('')
   const supported = typeof MediaRecorder !== 'undefined'
-  let current: ReturnType<typeof startAudioRecording> | undefined
+  let current: { stop: () => void } | undefined
   let done: Promise<void> | undefined
   let timer: ReturnType<typeof setInterval> | undefined
   let disposed = false
@@ -38,29 +41,37 @@ export function useKaraokeRecording() {
     try {
       const id = crypto.randomUUID()
       const { id: trackId, sourceId, title, artist } = track
-      const recording = startAudioRecording(stream)
+      submitted = false
+      take = undefined
+      // 录后调音只需要两路临时录音，绝不把耳机里的原唱当作成品。
+      const temporary = !!onSubmit && !!inputs
+      const live = temporary ? undefined : startAudioRecording(stream)
       const parts = inputs && startStems(inputs)
+      const recording = live ?? parts
+      if (!recording) throw new Error()
       const createdAt = Date.now()
       current = recording
       clearPreview()
       let stoppedAt: number | undefined
       stopTime = () => {
         stoppedAt = Date.now()
-        parts?.stop()
+        if (live) parts?.stop()
       }
       seconds.value = 0
       phase.value = 'recording'
       timer = setInterval(() => {
         seconds.value = Math.floor((Date.now() - createdAt) / 1000)
-        if (seconds.value >= MAX_DURATION_SECONDS) void finish()
+        if (seconds.value >= MAX_DURATION_SECONDS) void submit()
       }, 500)
       done = recording.result
-        .then(async (audio) => {
+        .then(async (result) => {
           phase.value = 'stopping'
           const duration = Math.max(0, ((stoppedAt ?? Date.now()) - createdAt) / 1000)
-          const mimeType = audio.type
-          parts?.stop()
+          if (live) parts?.stop()
           const stems = parts ? await parts.result : undefined
+          const audio = result instanceof Blob ? result : stems?.voice
+          if (!audio) throw new Error('没有录到有效音频，请重试')
+          const mimeType = audio.type
           const info: RecordingInfo = {
             id,
             trackId,
@@ -73,8 +84,30 @@ export function useKaraokeRecording() {
             size: audio.size,
             mode,
           }
+          let output = audio
+          if (temporary && stems) {
+            const draft = { info, stems, original: !!inputs.original }
+            if (submitted) {
+              take = draft
+              return
+            }
+            output = await renderInterruptedTake(draft)
+            info.size = output.size
+            info.mimeType = output.type
+          } else if (submitted && onSubmit && mode === 'voice') {
+            take = {
+              info,
+              original: false,
+              stems: {
+                voice: audio,
+                backing: audio,
+                levels: { voice: 1, backing: 0, reverb: 0, delay: 0 },
+              },
+            }
+            return
+          }
           let unsaved = false
-          if (stems) {
+          if (stems && !temporary) {
             try {
               await saveRecording({ info: { ...info, editable: true }, audio, stems })
               editableId.value = id
@@ -86,8 +119,9 @@ export function useKaraokeRecording() {
           }
           if (!editableId.value) {
             try {
-              await saveRecording({ info, audio })
-              message.value ||= inputs ? '已保存现场混音，分轨录制失败' : '已保存到我的录音'
+              await saveRecording({ info, audio: output })
+              message.value ||=
+                inputs && !temporary ? '已保存现场混音，分轨录制失败' : '已保存到我的录音'
             } catch {
               unsaved = true
               message.value = '本地保存失败，请下载本次录音'
@@ -95,8 +129,8 @@ export function useKaraokeRecording() {
           }
           if (!disposed)
             preview.value = {
-              url: URL.createObjectURL(audio),
-              fileName: recordingFileName(title, mimeType),
+              url: URL.createObjectURL(output),
+              fileName: recordingFileName(title, info.mimeType),
               unsaved,
             }
         })
@@ -106,11 +140,13 @@ export function useKaraokeRecording() {
         })
         .finally(() => {
           clearInterval(timer)
+          inputs?.release?.()
           current = undefined
           stopTime = undefined
           phase.value = 'idle'
         })
     } catch {
+      inputs?.release?.()
       message.value = '录音启动失败'
     }
   }
@@ -125,10 +161,30 @@ export function useKaraokeRecording() {
     await done
   }
 
+  async function submit() {
+    if (!active.value) return
+    submitted = true
+    await finish()
+    if (take && !disposed) onSubmit?.(take)
+    take = undefined
+  }
+
   function dispose() {
     disposed = true
     clearPreview()
   }
 
-  return { phase, active, seconds, message, preview, editableId, supported, start, finish, dispose }
+  return {
+    phase,
+    active,
+    seconds,
+    message,
+    preview,
+    editableId,
+    supported,
+    start,
+    finish,
+    submit,
+    dispose,
+  }
 }

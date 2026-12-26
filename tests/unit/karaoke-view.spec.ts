@@ -1,14 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { consumeTake } from '@/services/karaoke-take'
 import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter, RouterView } from 'vue-router'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { startAudioRecording } from '@/adapters/audio/recording'
-import { saveRecording } from '@/services/recording-db'
+import { loadBacking, saveRecording } from '@/services/recording-db'
 import { usePlayerStore } from '@/stores/player'
 import { useNotice } from '@/composables/useNotice'
 import KaraokeView from '@/views/KaraokeView.vue'
 
-vi.mock('@/services/recording-db', () => ({ saveRecording: vi.fn() }))
+vi.mock('@/services/recording-db', () => ({ loadBacking: vi.fn(), saveRecording: vi.fn() }))
 vi.mock('@/adapters/audio/recording', () => ({
   startAudioRecording: vi.fn(),
   recordingFileName: () => 'sample.webm',
@@ -47,6 +48,7 @@ function fakeContext() {
   })
   return {
     sampleRate: 100,
+    decodeAudioData: vi.fn(async () => ({ duration: 30 })),
     createMediaStreamSource: node,
     createAnalyser: node,
     createGain: node,
@@ -94,6 +96,7 @@ async function setup() {
     history: createMemoryHistory(),
     routes: [
       { path: '/karaoke', component: KaraokeView },
+      { path: '/karaoke/mix', component: { template: '<div />' } },
       { path: '/now-playing', component: { template: '<div />' } },
       { path: '/recordings', component: { template: '<div />' } },
     ],
@@ -124,6 +127,73 @@ async function setup() {
 }
 
 describe('K 歌练习页', () => {
+  it('录音时仍可切换监听，提前提交需要确认，取消后继续演唱', async () => {
+    const { view, router, openMic, player } = await setup()
+    await openMic()
+    const stop = mockRecorder()
+    const mode = vi.spyOn(player, 'setKaraokeAccompaniment')
+    await view.get('.record').trigger('click')
+    await view.get('.track-mode button:last-child').trigger('click')
+    expect(mode).toHaveBeenCalledWith(true)
+    await view.get('.track-mode button:first-child').trigger('click')
+    expect(mode).toHaveBeenLastCalledWith(false)
+    const dialog = view.get('dialog').element as HTMLDialogElement
+    dialog.showModal = vi.fn()
+    dialog.close = vi.fn()
+    await view.get('.record').trigger('click')
+    expect(dialog.showModal).toHaveBeenCalledOnce()
+    await view.get('dialog button:first-child').trigger('click')
+    expect(dialog.close).toHaveBeenCalledOnce()
+    expect(stop).not.toHaveBeenCalled()
+    await view.get('.record').trigger('click')
+    await view.get('dialog button:last-child').trigger('click')
+    await flushPromises()
+    expect(stop).toHaveBeenCalledOnce()
+    expect(router.currentRoute.value.path).toBe('/karaoke/mix')
+    expect(consumeTake()?.info.title).toBe('样曲')
+    expect(consumeTake()).toBeUndefined()
+  })
+
+  it('自然结束只提交一次，阻止连播并在离开后移除结束处理', async () => {
+    const { view, router, openMic, player } = await setup()
+    expect(player.session.onRecordingEnd?.()).toBe(false)
+    await openMic()
+    const stop = mockRecorder()
+    await view.get('.record').trigger('click')
+    const dialog = view.get('dialog').element as HTMLDialogElement
+    dialog.showModal = vi.fn()
+    expect(player.session.onRecordingEnd?.()).toBe(true)
+    await flushPromises()
+    expect(dialog.showModal).not.toHaveBeenCalled()
+    expect(stop).toHaveBeenCalledOnce()
+    expect(router.currentRoute.value.path).toBe('/karaoke/mix')
+    expect(player.session.onRecordingEnd).toBeUndefined()
+    expect(consumeTake()?.info.title).toBe('样曲')
+    clearTimeout(player.persistTimer)
+  })
+
+  it('切到已关联酷狗曲目时自动加载，未关联曲目不沿用伴奏', async () => {
+    const { player, view } = await setup()
+    const load = vi.spyOn(player, 'loadCurrent').mockResolvedValue()
+    vi.stubGlobal('URL', { createObjectURL: () => 'blob:ai', revokeObjectURL: vi.fn() })
+    vi.mocked(loadBacking).mockResolvedValueOnce(new Blob(['cached']))
+    player.status = 'playing'
+    player.progress = 5
+    const song = { ...player.current!, sourceId: 'kugou', id: 'A', nativeId: 'A' }
+    player.current = song
+    await flushPromises()
+    expect(load).toHaveBeenCalledWith(true, 'blob:ai')
+    expect(player.pendingSeek).toBe(5)
+    expect(view.get('.track-mode button:last-child').attributes('aria-pressed')).toBe('true')
+    expect(view.get('input[aria-label="伴奏"]').attributes('disabled')).toBeUndefined()
+    player.current = { ...song, id: 'B', nativeId: 'B' }
+    await flushPromises()
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:ai')
+    expect(load).toHaveBeenCalledOnce()
+    expect(view.text()).toContain('关联本地音频并生成伴奏')
+    expect(view.get('.track-mode button:last-child').attributes('disabled')).toBeDefined()
+  })
+
   it('录音期间设备拔出时停止并保存录音，清除失效选择，允许切到内置设备', async () => {
     const { view, track, changeInputs, openMic, getUserMedia } = await setup()
     const select = view.get('select')

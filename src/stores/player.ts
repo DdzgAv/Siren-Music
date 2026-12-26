@@ -91,13 +91,12 @@ export const usePlayerStore = defineStore('player', {
       await this.loadCurrent(true)
     },
 
-    async loadCurrent(autoplay = true) {
+    async loadCurrent(autoplay = true, backingUrl?: string) {
       const track = this.queue[this.index]
       if (!track) {
         this.stop()
         return
       }
-
       this.invalidateTrack()
       if (track.id !== this.current?.id || track.sourceId !== this.current.sourceId)
         this.pendingSeek = 0
@@ -107,6 +106,7 @@ export const usePlayerStore = defineStore('player', {
       this.duration = 0
       const lyricToken = this.lyricToken
       await this.session.load(track, () => this.volume, autoplay, {
+        backingUrl,
         ...this.playEvents(),
         ready: () => {
           this.audioReady = true

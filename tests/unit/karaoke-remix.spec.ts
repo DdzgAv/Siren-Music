@@ -1,10 +1,20 @@
 import { describe, expect, it, vi } from 'vitest'
-import { encodeWav } from '@/adapters/audio/remix'
+import { encodeWav, suppressCenter } from '@/adapters/audio/remix'
 import { recordingFileName } from '@/adapters/audio/recording'
 import { StemPlayer } from '@/adapters/audio/stem-player'
 import { setGain } from '@/adapters/audio/gain'
 
 describe('K 歌分轨和导出', () => {
+  it('无法使用模型时移除中央声道，单声道不会把原唱当作伴奏', () => {
+    const channels = [new Float32Array([1, 0.5]), new Float32Array([1, -0.5])]
+    const buffer = { numberOfChannels: 2, getChannelData: (i: number) => channels[i] }
+    expect(suppressCenter(buffer as AudioBuffer)).toBe(true)
+    expect([...channels[0]]).toEqual([0, 0.5])
+    expect([...channels[1]]).toEqual([0, 0.5])
+    buffer.numberOfChannels = 1
+    expect(suppressCenter(buffer as AudioBuffer)).toBe(false)
+    expect([...channels[0]]).toEqual([0, 0])
+  })
   it('WAV 写入正确的采样率、交错声道和限幅 PCM，按 WAV 格式下载', async () => {
     const audio = await encodeWav({
       sampleRate: 48000,

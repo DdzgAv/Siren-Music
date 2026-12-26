@@ -84,6 +84,25 @@ describe('播放请求、断点和歌词的所有权', () => {
     vi.unstubAllGlobals()
   })
 
+  it('酷狗伴奏使用临时本地流并保留进度，切回原唱和切歌恢复正常取流', async () => {
+    const getStream = vi.fn(async (t: Track) => stream(t))
+    registerSource({ ...localSource, id: 'kugou', getStream })
+    const p = usePlayerStore()
+    const queue = [song('A', 'kugou'), song('B', 'kugou')]
+    p.restore({ ...snapshot, queue })
+    await p.loadCurrent(false, 'blob:backing')
+    expect(getStream).not.toHaveBeenCalled()
+    expect(media.audio?.src).toBe('blob:backing')
+    expect(media.audio?.currentTime).toBe(83)
+    expect(p.current).toEqual(queue[0])
+    await p.loadCurrent(true)
+    expect(media.audio?.src).toBe('blob:A')
+    await p.loadCurrent(true, 'blob:backing')
+    await p.next()
+    expect(media.audio?.src).toBe('blob:B')
+    expect(getStream).toHaveBeenCalledTimes(2)
+  })
+
   it.each(['late', 'failed', 'stop', 'remove'])('切换或取消后忽略迟到的请求 %s', async (action) => {
     const p = usePlayerStore()
     const wait = deferred<StreamHandle>()

@@ -71,7 +71,7 @@ export async function encodeWav(buffer: AudioBuffer): Promise<Blob> {
   header.setUint32(40, bytes, true)
   const chunks: BlobPart[] = [header.buffer]
   const left = buffer.getChannelData(0)
-  const right = buffer.getChannelData(1)
+  const right = buffer.numberOfChannels === 1 ? left : buffer.getChannelData(1)
   const chunkSize = 262144
   const pcm = (sample: number) => Math.max(-32768, Math.min(32767, Math.round(sample * 32768)))
   for (let start = 0; start < buffer.length; start += chunkSize) {
@@ -87,11 +87,27 @@ export async function encodeWav(buffer: AudioBuffer): Promise<Blob> {
   return new Blob(chunks, { type: 'audio/wav' })
 }
 
-export async function createRemix(stems: RecordingStems) {
+export function suppressCenter(buffer: AudioBuffer) {
+  const left = buffer.getChannelData(0)
+  const right = buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : left
+  let peak = 0
+  for (let i = 0; i < left.length; i++) {
+    const side = (left[i] - right[i]) / 2
+    peak = Math.max(peak, Math.abs(side))
+    left[i] = right[i] = side
+  }
+  return peak > 0.0001
+}
+
+export async function createRemix(
+  stems: RecordingStems,
+  prepare?: (original: AudioBuffer, ctx: AudioContext) => Promise<AudioBuffer>,
+) {
   const ctx = new AudioContext()
   const decode = async (blob: Blob) => ctx.decodeAudioData(await blob.arrayBuffer())
   try {
-    const [voice, backing] = await Promise.all([decode(stems.voice), decode(stems.backing)])
+    const [voice, reference] = await Promise.all([decode(stems.voice), decode(stems.backing)])
+    const backing = prepare ? await prepare(reference, ctx) : reference
     const tracks = { voice, backing, impulse: makeImpulse(ctx, 1.8, 2.8) }
     const length = Math.max(voice.length, backing.length)
     let current: ReturnType<typeof graph> | undefined
