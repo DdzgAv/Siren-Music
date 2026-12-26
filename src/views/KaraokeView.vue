@@ -3,6 +3,7 @@ import { computed, reactive, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRouter } from 'vue-router'
 import { usePlayerStore } from '@/stores/player'
 import { useKaraokeMicrophone } from '@/composables/useKaraokeMicrophone'
+import { useDemucs } from '@/composables/useDemucs'
 import { useKaraokeRecording } from '@/composables/useKaraokeRecording'
 import PlaybackPanel from '@/components/player/PlaybackPanel.vue'
 import SyncedLyrics from '@/components/player/SyncedLyrics.vue'
@@ -16,6 +17,8 @@ const fileInput = ref<HTMLInputElement>()
 const isLocal = computed(() => track.value?.sourceId === 'local')
 const { notify } = useNotice()
 const accompaniment = ref(false)
+const demucs = reactive(useDemucs())
+const aiActive = computed(() => accompaniment.value && !!demucs.buffer)
 const mixReady = ref(false)
 const backingVolume = ref(1)
 const leaving = ref(false)
@@ -53,8 +56,33 @@ watch(
 
 function setMode(value: boolean) {
   accompaniment.value = value && hasBacking.value
-  player.setKaraokeAccompaniment(accompaniment.value)
+  if (accompaniment.value && demucs.buffer) player.setKaraokeAccompaniment(true, demucs.buffer)
+  else player.setKaraokeAccompaniment(accompaniment.value)
 }
+
+async function useBacking() {
+  // 长曲分离期间避免自动切歌取消当前任务。
+  if (player.isPlaying) await player.toggle()
+  if (closed || leaving.value) return
+  await demucs.generate()
+  if (demucs.buffer && !capture.active && !leaving.value) setMode(true)
+}
+
+async function deleteBacking() {
+  if (!window.confirm('删除这首歌的本地伴奏缓存？已保存的录音不受影响。')) return
+  setMode(false)
+  await demucs.remove()
+}
+
+watch(
+  hasBacking,
+  (ready) => {
+    if (ready) return
+    if (accompaniment.value) setMode(false)
+    if (capture.active) void capture.finish()
+  },
+  { flush: 'sync' },
+)
 
 async function importLyrics() {
   const input = fileInput.value
@@ -80,7 +108,24 @@ function toggleRecording() {
   }
   const destination = player.getKaraokeRecordDestination()
   if (!track.value || !mic.micEnabled || !destination) return
-  capture.start(destination.stream, track.value, hasBacking.value ? 'mix' : 'voice')
+  const voice = mic.getDryInput()
+  const backing = hasBacking.value && player.getKaraokeInput()
+  const inputs =
+    voice && backing
+      ? {
+          voice,
+          backing,
+          levels: () => ({
+            voice: mic.vocalVolume,
+            backing: backingVolume.value,
+            reverb: mic.reverbAmount,
+            delay: mic.delayAmount,
+          }),
+        }
+      : undefined
+  capture.start(destination.stream, track.value, hasBacking.value ? 'mix' : 'voice', inputs)
+  if (aiActive.value && capture.active && !player.isPlaying && player.status === 'paused')
+    void player.toggle()
 }
 
 function exitKaraoke() {
@@ -160,21 +205,48 @@ onBeforeUnmount(() => {
           <div class="vinyl" aria-hidden="true"></div>
         </template>
         <div class="track-mode" role="group" aria-label="音轨模式">
-          <button type="button" :aria-pressed="!accompaniment" @click="setMode(false)">原唱</button>
+          <button
+            type="button"
+            :disabled="capture.active"
+            :aria-pressed="!accompaniment"
+            @click="setMode(false)"
+          >
+            原唱
+          </button>
           <button
             type="button"
             :aria-pressed="accompaniment"
-            :disabled="!hasBacking"
+            :disabled="!hasBacking || capture.active"
             @click="setMode(true)"
           >
-            估算伴奏
+            {{ demucs.buffer ? 'AI 伴奏' : '估算伴奏' }}
+          </button>
+        </div>
+        <div v-if="isLocal && hasBacking" class="ai-actions">
+          <template v-if="demucs.url">
+            <a :href="demucs.url" :download="(track?.title || '歌曲') + '-伴奏.wav'"
+              >下载伴奏 WAV</a
+            >
+            <button
+              v-if="demucs.cached"
+              type="button"
+              :disabled="capture.active"
+              @click="deleteBacking"
+            >
+              删除缓存
+            </button>
+          </template>
+          <button v-else-if="demucs.busy" type="button" @click="demucs.clear">取消分离</button>
+          <button v-else type="button" :disabled="capture.active" @click="useBacking">
+            Demucs · 生成或加载 AI 伴奏
           </button>
         </div>
         <p class="track-note" role="status">
           {{
             error ||
+            demucs.message ||
             (hasBacking
-              ? '声道抵消可能保留部分人声'
+              ? '估算伴奏可能保留人声，AI 分离仅在本机运行'
               : player.audioReady
                 ? '仅支持原唱练习，录音仅含人声'
                 : '播放歌曲后可检测伴奏')
@@ -214,6 +286,8 @@ onBeforeUnmount(() => {
         :capture="capture"
         :leaving="leaving"
         :has-backing="hasBacking"
+        :ai-active="aiActive"
+        :separating="demucs.busy"
         @record="toggleRecording"
         @reset="resetMix"
         @preview="pauseForPreview"

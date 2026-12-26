@@ -9,6 +9,8 @@ const props = defineProps<{
   mic: UnwrapRef<ReturnType<typeof useKaraokeMicrophone>>
   capture: UnwrapRef<ReturnType<typeof useKaraokeRecording>>
   hasBacking: boolean
+  aiActive: boolean
+  separating: boolean
   leaving: boolean
 }>()
 defineEmits<{ record: []; reset: []; preview: [] }>()
@@ -19,6 +21,7 @@ const recordingDisabled = computed(() => {
   const { leaving, capture, mic } = props
   return (
     leaving ||
+    props.separating ||
     capture.phase === 'stopping' ||
     (!capture.active && (!mic.micEnabled || !capture.supported || capture.preview?.unsaved))
   )
@@ -27,8 +30,10 @@ const recordingHint = computed(() => {
   const { capture, mic, hasBacking } = props
   if (capture.message) return capture.message
   if (!capture.supported) return '当前浏览器不支持录音'
+  if (props.separating) return '等待伴奏分离完成或取消后录音'
   if (!mic.micEnabled) return '开启麦克风后可录音'
-  return hasBacking ? '录制人声与底轨，仅保存到本机' : '仅录制人声，保存到本机'
+  if (props.aiActive) return '人声与 AI 伴奏分轨保存，静音仍会录制'
+  return hasBacking ? '人声与底轨分轨保存，静音仍会录制' : '仅录制人声，保存到本机'
 })
 </script>
 
@@ -97,7 +102,11 @@ const recordingHint = computed(() => {
         <button type="button" aria-label="重置音效" @click="$emit('reset')">重置</button>
       </div>
       <MixSlider v-model="vocalVolume" label="人声" />
-      <MixSlider v-model="backingVolume" label="底轨" :disabled="!hasBacking" />
+      <MixSlider
+        v-model="backingVolume"
+        :label="aiActive ? '伴奏' : '底轨'"
+        :disabled="!hasBacking"
+      />
       <MixSlider v-model="reverbAmount" label="混响" />
       <MixSlider v-model="delayAmount" label="延迟" />
     </section>
@@ -123,6 +132,13 @@ const recordingHint = computed(() => {
         {{ capture.phase === 'stopping' ? '正在保存…' : capture.active ? '停止录音' : '开始录音' }}
       </button>
       <p role="status" :class="{ error: capture.preview?.unsaved }">{{ recordingHint }}</p>
+      <RouterLink
+        v-if="capture.editableId"
+        class="edit-link"
+        :to="{ path: '/recordings', query: { edit: capture.editableId } }"
+      >
+        调整人声和伴奏 · 另存混音 →
+      </RouterLink>
       <audio
         v-if="capture.preview && !leaving"
         :src="capture.preview.url"

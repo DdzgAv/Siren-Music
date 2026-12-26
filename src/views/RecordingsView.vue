@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
+import { formatDuration } from '@/utils/format'
+import { useRoute } from 'vue-router'
+import SavedBackings from '@/components/karaoke/SavedBackings.vue'
+import RemixEditor from '@/components/karaoke/RemixEditor.vue'
 import { recordingFileName } from '@/adapters/audio/recording'
 import {
   deleteRecording,
@@ -10,6 +14,8 @@ import {
 import { usePlayerStore } from '@/stores/player'
 
 const player = usePlayerStore()
+const route = useRoute()
+const editing = shallowRef<RecordingInfo>()
 const items = shallowRef<RecordingInfo[]>([])
 const preview = shallowRef<{ info: RecordingInfo; url: string }>()
 const loading = ref(true)
@@ -21,6 +27,7 @@ const dateFormatter = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', ti
 onMounted(async () => {
   try {
     items.value = await listRecordings()
+    editing.value = items.value.find((item) => item.editable && item.id === route.query.edit)
   } catch {
     error.value = '无法读取本地录音'
   } finally {
@@ -47,6 +54,7 @@ async function openPreview(info: RecordingInfo) {
     if (!blob) throw new Error('找不到录音文件')
     if (closed) return
     closePreview()
+    editing.value = undefined
     preview.value = { info, url: URL.createObjectURL(blob) }
   } catch {
     error.value = '无法打开这段录音'
@@ -61,6 +69,7 @@ async function remove(info: RecordingInfo) {
   error.value = ''
   try {
     await deleteRecording(info.id)
+    if (editing.value?.id === info.id) editing.value = undefined
     if (preview.value?.info.id === info.id) closePreview()
     items.value = items.value.filter((item) => item.id !== info.id)
   } catch {
@@ -74,9 +83,9 @@ async function pausePlayer() {
   if (player.isPlaying) await player.toggle()
 }
 
-function durationLabel(duration: number): string {
-  const seconds = Math.floor(duration)
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
+function edit(info: RecordingInfo) {
+  closePreview()
+  editing.value = info
 }
 </script>
 
@@ -90,10 +99,18 @@ function durationLabel(duration: number): string {
       <RouterLink v-if="player.current" to="/karaoke">返回 K 歌</RouterLink>
     </nav>
 
+    <SavedBackings v-if="!editing && !preview" />
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="loading" role="status">正在读取录音…</p>
     <p v-else-if="!error && !items.length">还没有录音。播放一首歌，进入 K 歌后即可录制。</p>
 
+    <RemixEditor
+      v-if="editing"
+      :key="editing.id"
+      :info="editing"
+      @saved="items = [$event, ...items]"
+      @close="editing = undefined"
+    />
     <section v-if="preview" class="preview" aria-label="录音回放">
       <h2>{{ preview.info.title }}</h2>
       <audio :key="preview.url" :src="preview.url" controls @play="pausePlayer"></audio>
@@ -113,10 +130,13 @@ function durationLabel(duration: number): string {
           <h2>{{ item.title }}</h2>
           <p>
             {{ item.artist || '未知歌手' }} · {{ dateFormatter.format(item.createdAt) }} ·
-            {{ durationLabel(item.duration) }} · {{ item.mode === 'mix' ? '混音' : '仅人声' }}
+            {{ formatDuration(item.duration) }} · {{ item.mode === 'mix' ? '混音' : '仅人声' }}
           </p>
         </div>
         <div class="actions">
+          <button v-if="item.editable" type="button" :disabled="busy" @click="edit(item)">
+            调音
+          </button>
           <button type="button" :disabled="busy" @click="openPreview(item)">回放</button>
           <button type="button" :disabled="busy" @click="remove(item)">删除</button>
         </div>

@@ -1,0 +1,19 @@
+[project]
+name = "hydrogen-demucs"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "demucs==4.0.1",
+    "torch==2.8.0",
+    "torchaudio==2.8.0",
+    "soundfile>=0.13,<0.14",
+]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform != 'darwin'" }]
+torchaudio = [{ index = "pytorch-cpu", marker = "sys_platform != 'darwin'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

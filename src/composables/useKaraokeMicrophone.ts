@@ -1,3 +1,5 @@
+import { setGain } from '@/adapters/audio/gain'
+import { makeImpulse } from '@/adapters/audio/impulse'
 import { onScopeDispose, ref, watch } from 'vue'
 import { useNotice } from '@/composables/useNotice'
 import { usePlayerStore } from '@/stores/player'
@@ -41,7 +43,7 @@ export function useKaraokeMicrophone(prepareAudio: () => Promise<boolean>) {
 
   watch(vocalVolume, (value) => {
     const ctx = player.getKaraokeContext()
-    if (micGain && ctx) micGain.gain.setTargetAtTime(value, ctx.currentTime, 0.04)
+    if (micGain && ctx) setGain(micGain.gain, value, ctx.currentTime)
   })
 
   watch(reverbAmount, (value) => {
@@ -60,35 +62,23 @@ export function useKaraokeMicrophone(prepareAudio: () => Promise<boolean>) {
       monitorGain.gain.setTargetAtTime(enabled ? 0.5 : 0, ctx.currentTime, 0.05)
   })
 
-  function makeImpulse(ctx: AudioContext, seconds: number, decay: number): AudioBuffer {
-    const length = Math.floor(ctx.sampleRate * seconds)
-    const buffer = ctx.createBuffer(2, length, ctx.sampleRate)
-    for (let channel = 0; channel < 2; channel += 1) {
-      const data = buffer.getChannelData(channel)
-      for (let i = 0; i < length; i += 1) {
-        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, decay)
-      }
-    }
-    return buffer
-  }
-
-  function setupMicEffects(ctx: AudioContext, dest: MediaStreamAudioDestinationNode) {
+  function setupMicEffects(ctx: AudioContext, input: MediaStreamAudioSourceNode) {
     if (!micGain) return
     reverbNode = ctx.createConvolver()
     reverbNode.buffer = makeImpulse(ctx, 1.8, 2.8)
     reverbGain = ctx.createGain()
     reverbGain.gain.value = reverbAmount.value
-    micGain.connect(reverbNode)
+    input.connect(reverbNode)
     reverbNode.connect(reverbGain)
-    reverbGain.connect(dest)
+    reverbGain.connect(micGain)
 
     delayNode = ctx.createDelay(0.8)
     delayNode.delayTime.value = 0.22
     delayGain = ctx.createGain()
     delayGain.gain.value = delayAmount.value
-    micGain.connect(delayNode)
+    input.connect(delayNode)
     delayNode.connect(delayGain)
-    delayGain.connect(dest)
+    delayGain.connect(micGain)
   }
 
   const inputs = observeMicrophones((list) => {
@@ -187,7 +177,7 @@ export function useKaraokeMicrophone(prepareAudio: () => Promise<boolean>) {
       micGain.connect(monitorGain)
       monitorGain.connect(ctx.destination)
 
-      setupMicEffects(ctx, dest)
+      setupMicEffects(ctx, micSource)
       micEnabled.value = true
       startMeter()
       void inputs.refresh()
@@ -313,6 +303,7 @@ export function useKaraokeMicrophone(prepareAudio: () => Promise<boolean>) {
     vocalVolume,
     reverbAmount,
     delayAmount,
+    getDryInput: () => micSource,
     startMic,
     stopMic,
     changeDevice,

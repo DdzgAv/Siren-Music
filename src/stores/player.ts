@@ -210,8 +210,12 @@ export const usePlayerStore = defineStore('player', {
       return this.session.audio().prepareKaraoke()
     },
 
-    setKaraokeAccompaniment(enabled: boolean): void {
-      this.session.engine?.setKaraokeAccompaniment(enabled)
+    setKaraokeAccompaniment(enabled: boolean, stem?: AudioBuffer): void {
+      this.session.engine?.setKaraokeAccompaniment(enabled, stem)
+    },
+
+    getKaraokeInput() {
+      return this.session.engine?.getKaraokeInput()
     },
 
     getKaraokeContext(): AudioContext | null {

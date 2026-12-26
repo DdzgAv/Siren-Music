@@ -1,3 +1,6 @@
+import { setGain } from './gain'
+import { StemPlayer } from './stem-player'
+
 export interface AudioCallbacks {
   loaded?: (duration: number) => void
   time?: (current: number, duration: number) => void
@@ -15,6 +18,9 @@ interface KaraokeGraph {
   ctx: AudioContext
   source: MediaElementAudioSourceNode | null
   stereo: GainNode
+  monitor: GainNode
+  input: GainNode
+  stem?: StemPlayer
   backing: GainNode
   dry: GainNode
   wet: GainNode
@@ -74,6 +80,7 @@ export class AudioEngine {
   reset(): void {
     this.revision++
     this.callbacks = {}
+    this.setKaraokeAccompaniment(false)
     if (this.audio.src) this.unload(this.audio)
   }
 
@@ -114,13 +121,13 @@ export class AudioEngine {
 
   setVolume(value: number): void {
     this.volume = Math.min(1, Math.max(0, value))
-    this.audio.volume = this.volume
-    if (this.processed) this.processed.volume = this.volume
+    if (this.audio !== this.processed) this.audio.volume = this.volume
+    if (this.karaoke) this.karaoke.monitor.gain.value = this.volume
   }
 
   /**
    * 把 audio 元素接入 Web Audio，建立原唱/伴奏两条增益路径。
-   * 伴奏通过 L-R 中置声道抵消实现，不改变原音频文件。
+   * 有分离结果时由 StemPlayer 跟随时间轴播放，否则可用 L-R 声道抵消。
    */
   async prepareKaraoke(): Promise<boolean> {
     try {
@@ -157,12 +164,18 @@ export class AudioEngine {
     splitter.connect(invert, 1)
     invert.connect(sum)
     sum.connect(wet)
-    dry.connect(backing)
-    wet.connect(backing)
-    backing.connect(ctx.destination)
+    const input = ctx.createGain()
+    dry.connect(input)
+    wet.connect(input)
+    input.connect(backing)
+    // 总音量只影响扬声器和耳机，让干声和伴奏的录制不受播放器静音影响。
+    const monitor = ctx.createGain()
+    monitor.gain.value = this.volume
+    backing.connect(monitor)
+    monitor.connect(ctx.destination)
     backing.connect(record)
 
-    return { ctx, source: null, stereo, dry, wet, backing, record }
+    return { ctx, source: null, stereo, dry, wet, input, backing, monitor, record }
   }
 
   private canProcess(src: string): boolean {
@@ -180,6 +193,8 @@ export class AudioEngine {
     graph.source = graph.ctx.createMediaElementSource(this.audio)
     graph.source.connect(graph.dry)
     graph.source.connect(graph.stereo)
+    graph.stem = new StemPlayer(this.audio, graph.input)
+    this.audio.volume = 1
     this.processed = this.audio
   }
 
@@ -189,17 +204,25 @@ export class AudioEngine {
 
   setKaraokeBackingVolume(value: number): void {
     const graph = this.karaoke
-    if (graph) graph.backing.gain.setTargetAtTime(value, graph.ctx.currentTime, 0.03)
+    if (graph) setGain(graph.backing.gain, value, graph.ctx.currentTime)
   }
 
-  setKaraokeAccompaniment(enabled: boolean): void {
+  getKaraokeInput(): GainNode | undefined {
+    return this.karaoke?.input
+  }
+
+  setKaraokeAccompaniment(enabled: boolean, stem?: AudioBuffer): void {
     if (!this.karaoke) return
     const { ctx, dry, wet } = this.karaoke
+    this.karaoke.stem?.set(enabled ? stem : undefined)
     const now = ctx.currentTime
-    dry.gain.cancelScheduledValues(now)
-    wet.gain.cancelScheduledValues(now)
-    dry.gain.setTargetAtTime(enabled ? 0 : 1, now, 0.03)
-    wet.gain.setTargetAtTime(enabled ? 1 : 0, now, 0.03)
+    if (enabled && stem) {
+      setGain(dry.gain, 0, now)
+      setGain(wet.gain, 0, now)
+    } else {
+      dry.gain.setTargetAtTime(enabled ? 0 : 1, now, 0.03)
+      wet.gain.setTargetAtTime(enabled ? 1 : 0, now, 0.03)
+    }
   }
 
   getKaraokeContext(): AudioContext | null {
@@ -231,6 +254,7 @@ export class AudioEngine {
     if (this.processed && this.processed !== this.audio) this.unload(this.processed)
     this.processed = null
     if (this.karaoke) {
+      this.karaoke.stem?.dispose()
       void this.karaoke.ctx.close()
       this.karaoke = null
     }

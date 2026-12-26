@@ -190,3 +190,19 @@
     margin-bottom: 6px;
   }
 }
+.ai-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  padding: 12px 0 2px;
+  font-size: 13px;
+}
+.ai-actions :is(a, button) {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.ai-actions button:disabled {
+  color: var(--muted);
+  cursor: default;
+}

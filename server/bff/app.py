@@ -14,6 +14,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from .config import Settings
 from .kugou import GatewayError, Kugou, UpstreamError
 from .session import Session
+from .separation import router as separation_router
 
 # 保证多步操作也能在播放器的 10 秒截止前返回。
 REQUEST_BUDGET = 9
@@ -144,6 +145,8 @@ def create_app(settings: Settings | None = None, *, transport: httpx.AsyncBaseTr
         title='Hydrogen 音源网关', lifespan=lifespan, redirect_slashes=False,
         docs_url='/api/docs', openapi_url='/api/openapi.json', redoc_url=None,
     )
+    app.state.separation_lock = asyncio.Lock()
+    app.include_router(separation_router)
     app.include_router(router)
     app.add_exception_handler(RequestValidationError, invalid_query)
     app.add_exception_handler(GatewayError, gateway_error)

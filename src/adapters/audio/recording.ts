@@ -3,7 +3,14 @@ const FORMATS = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg
 export function recordingFileName(title: string, mimeType: string): string {
   const name = title.replace(/[<>:"/\\|?*\p{Cc}]/gu, '_').trim() || '未命名'
   const format = mimeType.split(';')[0]?.toLowerCase()
-  const extension = format === 'audio/mp4' ? 'm4a' : format === 'audio/ogg' ? 'ogg' : 'webm'
+  const extension =
+    format === 'audio/wav'
+      ? 'wav'
+      : format === 'audio/mp4'
+        ? 'm4a'
+        : format === 'audio/ogg'
+          ? 'ogg'
+          : 'webm'
   return `K歌-${name}.${extension}`
 }
 

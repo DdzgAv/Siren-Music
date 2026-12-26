@@ -171,7 +171,10 @@ async def test_network_errors_sanitized(tmp_path):
         error = await client.get('/api/search?q=歌曲')
         assert (error.status_code, error.json()) == (502, {'message': '搜索失败：上游不可用'})
         openapi = (await client.get('/api/openapi.json')).json()
-        assert len(openapi['paths']) == 9
+        assert len(openapi['paths']) == 10
+        separation = openapi['paths']['/api/karaoke/separate']['post']
+        assert 'application/octet-stream' in separation['requestBody']['content']
+        assert 'audio/wav' in separation['responses']['200']['content']
 
 
 async def test_non_success_upstream_response(tmp_path):
