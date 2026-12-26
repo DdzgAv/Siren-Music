@@ -218,8 +218,12 @@ export const usePlayerStore = defineStore('player', {
       return this.session.engine?.getKaraokeContext() ?? null
     },
 
-    getKaraokeRecordStream(): MediaStream | null {
-      return this.session.engine?.getKaraokeRecordStream() ?? null
+    hasKaraokeBacking(): boolean {
+      return this.audioReady && (this.session.engine?.hasKaraokeBacking() ?? false)
+    },
+
+    setKaraokeBackingVolume(value: number): void {
+      this.session.engine?.setKaraokeBackingVolume(value)
     },
 
     getKaraokeRecordDestination(): MediaStreamAudioDestinationNode | null {

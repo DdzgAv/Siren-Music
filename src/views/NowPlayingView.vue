@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { usePlayerStore } from '@/stores/player'
 import { usePlaylistStore } from '@/stores/playlist'
 import { useVideoStore } from '@/stores/video'
 import { useNotice } from '@/composables/useNotice'
-import { findActiveLine } from '@/core/lyrics/parse'
-import { formatDuration } from '@/utils/format'
+import PlaybackPanel from '@/components/player/PlaybackPanel.vue'
+import SyncedLyrics from '@/components/player/SyncedLyrics.vue'
 
 const router = useRouter()
 const player = usePlayerStore()
@@ -14,60 +14,16 @@ const playlist = usePlaylistStore()
 const video = useVideoStore()
 const { notify } = useNotice()
 
-const scroller = ref<HTMLElement | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
 
-const cover = computed(() => player.current?.coverUrl)
-const activeIndex = computed(() => findActiveLine(player.lyrics, player.progress))
-const isFavorite = computed(() =>
-  player.current ? playlist.isFavorite(player.current.id) : false,
-)
+const isFavorite = computed(() => (player.current ? playlist.isFavorite(player.current.id) : false))
 const videoOn = computed(() => {
   const id = player.current?.id
   if (!id) return false
   const binding = video.getBinding(id)
   return Boolean(binding?.enabled && video.urlFor(id))
 })
-const seekPercent = computed(() =>
-  player.duration > 0 ? Math.min((player.progress / player.duration) * 100, 100) : 0,
-)
-const seekStyle = computed(() => ({
-  background: `linear-gradient(to right, var(--ink) ${seekPercent.value}%, var(--line) ${seekPercent.value}%)`,
-}))
 const isLocal = computed(() => player.current?.sourceId === 'local')
-
-function onSeek(event: Event) {
-  player.seek(Number((event.target as HTMLInputElement).value))
-}
-
-function scrollToActive(behavior: 'auto' | 'smooth' = 'smooth') {
-  const container = scroller.value
-  const index = activeIndex.value
-  if (!container || index < 0) return
-
-  const line = container.querySelectorAll<HTMLElement>('.line')[index]
-  if (!line) return
-
-  const top = line.offsetTop - container.clientHeight / 2 + line.clientHeight / 2
-  container.scrollTo({ top, behavior })
-}
-
-watch(activeIndex, () => {
-  scrollToActive(player.seeking ? 'auto' : 'smooth')
-})
-
-watch(
-  () => player.lyrics,
-  async () => {
-    await nextTick()
-    scrollToActive('auto')
-  },
-)
-
-function seekTo(index: number) {
-  const line = player.lyrics[index]
-  if (line) player.seek(line.time)
-}
 
 function pickFile() {
   fileInput.value?.click()
@@ -86,12 +42,8 @@ function toggleFavorite() {
   notify(isFavorite.value ? '已加入收藏' : '已取消收藏')
 }
 
-async function openKaraoke() {
-  const ready = await player.prepareKaraoke()
-  if (!ready) {
-    notify('当前浏览器不支持 K 歌音频处理')
-    return
-  }
+function openKaraoke() {
+  if (!player.current) return
   if (player.queueOpen) player.queueOpen = false
   void router.push('/karaoke')
 }
@@ -105,181 +57,109 @@ function onKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') close()
 }
 
-onMounted(async () => {
-  window.addEventListener('keydown', onKeydown)
-  await nextTick()
-  scrollToActive('auto')
-})
-
+onMounted(() => window.addEventListener('keydown', onKeydown))
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <template>
   <section class="lyrics-page">
-      <header class="ly-head">
-        <button class="ly-close" type="button" aria-label="关闭歌词" @click="close">
-          ×
+    <header class="ly-head">
+      <button class="ly-close" type="button" aria-label="关闭歌词" @click="close">×</button>
+    </header>
+
+    <div class="ly-body">
+      <PlaybackPanel class="ly-panel">
+        <input ref="fileInput" type="file" accept=".lrc,.txt,text/plain" hidden @change="onFile" />
+      </PlaybackPanel>
+
+      <nav class="rail" aria-label="播放操作">
+        <button
+          class="rail-btn diamond"
+          :class="{ 'is-on': videoOn }"
+          type="button"
+          aria-label="视频"
+          @click="video.openDialog()"
+        >
+          <span class="diamond-box"><span class="diamond-inner"></span></span>
         </button>
-      </header>
 
-      <div class="ly-body">
-        <aside class="ly-panel">
-          <div class="cover-frame">
-            <span class="frame-corner tl"></span>
-            <span class="frame-corner tr"></span>
-            <span class="frame-corner bl"></span>
-            <span class="frame-corner br"></span>
-            <div class="cover">
-              <img v-if="cover" :src="cover" alt="" />
-              <span v-else>NO COVER</span>
-            </div>
-          </div>
+        <button
+          class="rail-btn"
+          type="button"
+          aria-label="K歌"
+          title="K歌"
+          :disabled="!player.current"
+          @click="openKaraoke"
+        >
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <rect x="8" y="3" width="4" height="9" rx="2" />
+            <path d="M5 10a5 5 0 0 0 10 0M10 15v4M7 19h6" />
+          </svg>
+        </button>
 
-          <h2 class="song-title">
-            <span class="title-bar"></span>
-            {{ player.current?.title ?? '未在播放' }}
-          </h2>
-          <p class="song-artist">{{ player.current?.artist ?? '' }}</p>
-
-          <div class="progress-row">
-            <span class="time">{{ formatDuration(player.progress) }}</span>
-            <input
-              class="seek"
-              type="range"
-              min="0"
-              :max="player.duration || 0"
-              step="0.1"
-              :value="player.progress"
-              :disabled="!player.duration"
-              :style="seekStyle"
-              aria-label="播放进度"
-              @input="onSeek"
+        <button
+          class="rail-btn"
+          :class="{ 'is-on': isFavorite }"
+          type="button"
+          aria-label="收藏"
+          @click="toggleFavorite"
+        >
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path
+              d="M10 16s-6-3.8-6-8a3.2 3.2 0 0 1 6-1.6A3.2 3.2 0 0 1 16 8c0 4.2-6 8-6 8Z"
+              :fill="isFavorite ? 'currentColor' : 'none'"
             />
-            <span class="time">{{ formatDuration(player.duration) }}</span>
-          </div>
+          </svg>
+        </button>
 
-          <div class="controls">
-            <button class="big-ctrl" type="button" aria-label="上一首" @click="player.prev()">
-              <svg viewBox="0 0 20 20" aria-hidden="true">
-                <path d="M5 4v12M16 4 7.5 10 16 16z" />
-              </svg>
-            </button>
-            <button
-              class="big-play"
-              type="button"
-              :aria-label="player.isPlaying ? '暂停' : '播放'"
-              @click="player.toggle()"
-            >
-              <svg v-if="player.isPlaying" viewBox="0 0 20 20" aria-hidden="true">
-                <path d="M6 4h3v12H6zM11 4h3v12h-3z" />
-              </svg>
-              <svg v-else viewBox="0 0 20 20" aria-hidden="true">
-                <path d="M6 4l10 6-10 6z" />
-              </svg>
-            </button>
-            <button class="big-ctrl" type="button" aria-label="下一首" @click="player.next()">
-              <svg viewBox="0 0 20 20" aria-hidden="true">
-                <path d="M15 4v12M4 4l8.5 6L4 16z" />
-              </svg>
-            </button>
-          </div>
+        <button
+          class="rail-btn"
+          :class="{ 'is-on': player.mode !== 'sequential' }"
+          type="button"
+          :title="player.modeLabel"
+          aria-label="播放模式"
+          @click="player.cycleMode()"
+        >
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <circle cx="10" cy="10" r="7" />
+            <circle cx="10" cy="10" r="2.2" />
+          </svg>
+        </button>
 
-          <input ref="fileInput" type="file" accept=".lrc,.txt,text/plain" hidden @change="onFile" />
-        </aside>
+        <button
+          class="rail-btn"
+          :class="{ 'is-on': player.queueOpen }"
+          type="button"
+          aria-label="播放队列"
+          @click="player.toggleQueue()"
+        >
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M4 6h12M4 10h12M4 14h7" />
+          </svg>
+        </button>
 
-        <nav class="rail" aria-label="播放操作">
-          <button
-            class="rail-btn diamond"
-            :class="{ 'is-on': videoOn }"
-            type="button"
-            aria-label="视频"
-            @click="video.openDialog()"
-          >
-            <span class="diamond-box"><span class="diamond-inner"></span></span>
-          </button>
+        <button
+          v-if="isLocal"
+          class="rail-btn lrc-import"
+          type="button"
+          aria-label="导入 LRC"
+          title="导入 LRC"
+          @click="pickFile"
+        >
+          <span class="rings" aria-hidden="true"><span></span></span>
+        </button>
+      </nav>
 
-          <button class="rail-btn" type="button" aria-label="K歌" title="K歌" @click="openKaraoke">
-            <svg viewBox="0 0 20 20" aria-hidden="true">
-              <rect x="8" y="3" width="4" height="9" rx="2" />
-              <path d="M5 10a5 5 0 0 0 10 0M10 15v4M7 19h6" />
-            </svg>
-          </button>
-
-          <button
-            class="rail-btn"
-            :class="{ 'is-on': isFavorite }"
-            type="button"
-            aria-label="收藏"
-            @click="toggleFavorite"
-          >
-            <svg viewBox="0 0 20 20" aria-hidden="true">
-              <path
-                d="M10 16s-6-3.8-6-8a3.2 3.2 0 0 1 6-1.6A3.2 3.2 0 0 1 16 8c0 4.2-6 8-6 8Z"
-                :fill="isFavorite ? 'currentColor' : 'none'"
-              />
-            </svg>
-          </button>
-
-          <button
-            class="rail-btn"
-            :class="{ 'is-on': player.mode !== 'sequential' }"
-            type="button"
-            :title="player.modeLabel"
-            aria-label="播放模式"
-            @click="player.cycleMode()"
-          >
-            <svg viewBox="0 0 20 20" aria-hidden="true">
-              <circle cx="10" cy="10" r="7" />
-              <circle cx="10" cy="10" r="2.2" />
-            </svg>
-          </button>
-
-          <button
-            class="rail-btn"
-            :class="{ 'is-on': player.queueOpen }"
-            type="button"
-            aria-label="播放队列"
-            @click="player.toggleQueue()"
-          >
-            <svg viewBox="0 0 20 20" aria-hidden="true">
-              <path d="M4 6h12M4 10h12M4 14h7" />
-            </svg>
-          </button>
-
-          <button
-            v-if="isLocal"
-            class="rail-btn lrc-import"
-            type="button"
-            aria-label="导入 LRC"
-            title="导入 LRC"
-            @click="pickFile"
-          >
-            <span class="rings" aria-hidden="true"><span></span></span>
-          </button>
-        </nav>
-
-        <div class="ly-main">
-          <div v-if="player.lyrics.length" ref="scroller" class="ly-scroller">
-            <p
-              v-for="(line, index) in player.lyrics"
-              :key="`${line.time}-${index}`"
-              class="line"
-              :class="{ 'is-active': index === activeIndex }"
-              @click="seekTo(index)"
-            >
-              {{ line.text }}
-            </p>
-            <div class="ly-spacer" aria-hidden="true"></div>
-          </div>
-
-          <div v-else-if="!isLocal" class="ly-empty">
-            <p class="ly-empty-title">暂无歌词</p>
-            <p class="ly-empty-text">这首歌暂时没有歌词。</p>
-          </div>
-
-          <div v-else class="ly-blank" aria-hidden="true"></div>
+      <div class="ly-main">
+        <SyncedLyrics v-if="player.lyrics.length" />
+        <div v-else-if="!isLocal" class="ly-empty">
+          <p class="ly-empty-title">暂无歌词</p>
+          <p class="ly-empty-text">这首歌暂时没有歌词。</p>
         </div>
+
+        <div v-else class="ly-blank" aria-hidden="true"></div>
       </div>
+    </div>
   </section>
 </template>
 
@@ -318,175 +198,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   flex: 1;
   min-height: 0;
   padding: 10px 40px 24px;
-}
-
-.ly-panel {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-.cover-frame {
-  position: relative;
-  width: 300px;
-  height: 300px;
-  padding: 10px;
-}
-
-.frame-corner {
-  position: absolute;
-  width: 14px;
-  height: 14px;
-  border: 2px solid var(--ink);
-}
-
-.frame-corner.tl {
-  top: 0;
-  left: 0;
-  border-right: 0;
-  border-bottom: 0;
-}
-
-.frame-corner.tr {
-  top: 0;
-  right: 0;
-  border-left: 0;
-  border-bottom: 0;
-}
-
-.frame-corner.bl {
-  bottom: 0;
-  left: 0;
-  border-top: 0;
-  border-right: 0;
-}
-
-.frame-corner.br {
-  right: 0;
-  bottom: 0;
-  border-top: 0;
-  border-left: 0;
-}
-
-.cover {
-  display: grid;
-  place-items: center;
-  width: 280px;
-  height: 280px;
-  background: var(--soft);
-  overflow: hidden;
-}
-
-.cover img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.cover span {
-  font-family: var(--font-display);
-  font-size: 9px;
-  letter-spacing: 0.14em;
-  color: #9ca3af;
-}
-
-.song-title {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 16px 0 2px;
-  font-size: 22px;
-  line-height: 1.3;
-}
-
-.title-bar {
-  width: 4px;
-  height: 20px;
-  flex: 0 0 auto;
-  background: var(--ink);
-}
-
-.song-artist {
-  margin: 0 0 14px;
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.progress-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.time {
-  font-family: var(--font-display);
-  font-size: 10px;
-  color: var(--muted);
-}
-
-.seek {
-  flex: 1;
-  height: 8px;
-  appearance: none;
-  border: 1px solid var(--ink);
-  cursor: pointer;
-}
-
-.seek:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
-.seek::-webkit-slider-thumb {
-  width: 0;
-  height: 0;
-  appearance: none;
-}
-
-.controls {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 34px;
-  margin: 20px 0;
-}
-
-.big-ctrl {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  color: var(--ink);
-}
-
-.big-ctrl svg {
-  width: 26px;
-  height: 26px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.big-play {
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  color: var(--ink);
-}
-
-.big-play svg {
-  width: 30px;
-  height: 30px;
-  fill: currentColor;
-  stroke: none;
-}
-
-.big-ctrl:hover,
-.big-play:hover {
-  transform: scale(1.05);
 }
 
 .rings {
@@ -574,47 +285,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   min-height: 0;
 }
 
-.ly-scroller {
-  flex: 1;
-  overflow-y: auto;
-  padding: 0 12px 0 0;
-  scrollbar-width: thin;
-  scrollbar-color: var(--line) transparent;
-}
-
-.line {
-  margin: 2px 0;
-  padding: 10px 14px;
-  color: #9ca3af;
-  font-size: 20px;
-  line-height: 1.5;
-  cursor: pointer;
-  transition:
-    color 0.2s ease,
-    background 0.2s ease,
-    transform 0.2s ease;
-}
-
-.line:hover {
-  color: var(--steel);
-}
-
-.line.is-active {
-  background: var(--ink);
-  color: #fff;
-  font-weight: 700;
-  transform: scale(1.01);
-  transform-origin: left center;
-}
-
-.line.is-active:hover {
-  color: #fff;
-}
-
-.ly-spacer {
-  height: 40vh;
-}
-
 .ly-empty {
   display: flex;
   flex: 1;
@@ -650,16 +320,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
     gap: 18px;
     padding: 10px 24px 24px;
   }
-
-  .cover-frame {
-    width: 250px;
-    height: 250px;
-  }
-
-  .cover {
-    width: 230px;
-    height: 230px;
-  }
 }
 
 @media (max-width: 900px) {
@@ -670,10 +330,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   .ly-panel,
   .rail {
     display: none;
-  }
-
-  .line {
-    font-size: 17px;
   }
 }
 </style>

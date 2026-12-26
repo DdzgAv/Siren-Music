@@ -61,3 +61,4 @@
 | [M10-03 播放页操作精简](M10-03-now-playing-actions.md) | M10 | 已完成 |
 | [M11-01 首页重构与拖拽歌单](M11-01-home-refactor.md) | M11 | 已完成 |
 | [M11-02 手机式合并与纯白歌单卡](M11-02-folder-merge.md) | M11 | 已完成 |
+| [M12-01 K 歌会话与本地录音](M12-01-karaoke-session.md) | M12 | 实现完成，真实设备待验收 |

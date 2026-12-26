@@ -13,42 +13,58 @@ export interface AudioCallbacks {
  */
 interface KaraokeGraph {
   ctx: AudioContext
-  source: MediaElementAudioSourceNode
+  source: MediaElementAudioSourceNode | null
+  stereo: GainNode
+  backing: GainNode
   dry: GainNode
   wet: GainNode
   record: MediaStreamAudioDestinationNode
 }
 
 export class AudioEngine {
-  private readonly audio: HTMLAudioElement
+  private audio: HTMLAudioElement
+  private processed: HTMLAudioElement | null = null
+  private volume = 0.8
+  private revision = 0
   private raf = 0
   private lastTick = 0
   private callbacks: AudioCallbacks = {}
   private karaoke: KaraokeGraph | null = null
 
   constructor() {
-    this.audio = new Audio()
-    this.audio.preload = 'metadata'
+    this.audio = this.createElement()
+  }
 
-    this.audio.addEventListener('loadedmetadata', () => {
+  private createElement(): HTMLAudioElement {
+    const audio = new Audio()
+    audio.preload = 'metadata'
+    audio.volume = this.volume
+
+    audio.addEventListener('loadedmetadata', () => {
+      if (this.audio !== audio) return
       this.callbacks.loaded?.(this.duration)
     })
-    this.audio.addEventListener('ended', () => {
+    audio.addEventListener('ended', () => {
+      if (this.audio !== audio) return
       this.stopLoop()
       this.callbacks.ended?.()
     })
-    this.audio.addEventListener('error', () => {
+    audio.addEventListener('error', () => {
+      if (this.audio !== audio) return
       this.stopLoop()
       this.callbacks.error?.()
     })
-    this.audio.addEventListener('playing', () => {
+    audio.addEventListener('playing', () => {
+      if (this.audio !== audio) return
       this.callbacks.playing?.()
       this.startLoop()
     })
-    this.audio.addEventListener('pause', () => {
+    audio.addEventListener('pause', () => {
+      if (this.audio !== audio) return
       this.stopLoop()
       this.callbacks.paused?.()
     })
+    return audio
   }
 
   on(callbacks: AudioCallbacks): void {
@@ -56,21 +72,35 @@ export class AudioEngine {
   }
 
   reset(): void {
+    this.revision++
     this.callbacks = {}
-    if (!this.audio.src) return
-    this.stopLoop()
-    this.audio.pause()
-    this.audio.removeAttribute('src')
-    this.audio.load()
+    if (this.audio.src) this.unload(this.audio)
   }
 
   load(src: string): void {
+    this.revision++
+    const supported = this.canProcess(src)
+    const next = supported
+      ? (this.processed ?? this.audio)
+      : this.audio === this.processed
+        ? this.createElement()
+        : this.audio
+    if (next !== this.audio) {
+      const previous = this.audio
+      this.audio = next
+      this.unload(previous)
+    }
     this.audio.src = src
+    this.attachBacking()
     this.audio.load()
   }
 
   async play(): Promise<void> {
-    await this.audio.play()
+    const revision = this.revision
+    if (this.hasKaraokeBacking() && this.karaoke?.ctx.state !== 'running') {
+      await this.karaoke?.ctx.resume()
+    }
+    if (revision === this.revision) await this.audio.play()
   }
 
   pause(): void {
@@ -83,7 +113,9 @@ export class AudioEngine {
   }
 
   setVolume(value: number): void {
-    this.audio.volume = Math.min(1, Math.max(0, value))
+    this.volume = Math.min(1, Math.max(0, value))
+    this.audio.volume = this.volume
+    if (this.processed) this.processed.volume = this.volume
   }
 
   /**
@@ -91,45 +123,73 @@ export class AudioEngine {
    * 伴奏通过 L-R 中置声道抵消实现，不改变原音频文件。
    */
   async prepareKaraoke(): Promise<boolean> {
-    if (this.karaoke) {
-      await this.karaoke.ctx.resume()
-      return true
-    }
-
     try {
-      const Ctor = window.AudioContext || (window as typeof window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
-      if (!Ctor) return false
-      const ctx = new Ctor()
-      const source = ctx.createMediaElementSource(this.audio)
-      const dry = ctx.createGain()
-      const wet = ctx.createGain()
-      const record = ctx.createMediaStreamDestination()
-      dry.gain.value = 1
-      wet.gain.value = 0
-
-      // 左声道 + (-右声道)，去掉居中人声；输出单声道后由 Web Audio 上混到双声道。
-      const splitter = ctx.createChannelSplitter(2)
-      const invert = ctx.createGain()
-      invert.gain.value = -1
-      const sum = ctx.createGain()
-      source.connect(dry)
-      source.connect(splitter)
-      splitter.connect(sum, 0)
-      splitter.connect(invert, 1)
-      invert.connect(sum)
-      sum.connect(wet)
-
-      dry.connect(ctx.destination)
-      wet.connect(ctx.destination)
-      dry.connect(record)
-      wet.connect(record)
-
-      this.karaoke = { ctx, source, dry, wet, record }
-      await ctx.resume()
-      return true
+      const graph = (this.karaoke ??= this.createKaraokeGraph())
+      if (!graph) return false
+      await graph.ctx.resume()
+      this.attachBacking()
+      return this.karaoke === graph && graph.ctx.state === 'running'
     } catch {
       return false
     }
+  }
+
+  private createKaraokeGraph(): KaraokeGraph | null {
+    if (typeof AudioContext === 'undefined') return null
+    const ctx = new AudioContext()
+    const dry = ctx.createGain()
+    const wet = ctx.createGain()
+    const backing = ctx.createGain()
+    const record = ctx.createMediaStreamDestination()
+    dry.gain.value = 1
+    wet.gain.value = 0
+
+    const splitter = ctx.createChannelSplitter(2)
+    const invert = ctx.createGain()
+    invert.gain.value = -1
+    const sum = ctx.createGain()
+    // A mono source maps to matching channels so L−R does not pretend to remove its vocals.
+    const stereo = ctx.createGain()
+    stereo.channelCount = 2
+    stereo.channelCountMode = 'explicit'
+    stereo.connect(splitter)
+    splitter.connect(sum, 0)
+    splitter.connect(invert, 1)
+    invert.connect(sum)
+    sum.connect(wet)
+    dry.connect(backing)
+    wet.connect(backing)
+    backing.connect(ctx.destination)
+    backing.connect(record)
+
+    return { ctx, source: null, stereo, dry, wet, backing, record }
+  }
+
+  private canProcess(src: string): boolean {
+    if (!src) return false
+    const url = new URL(src, window.location.href)
+    return (
+      url.protocol === 'blob:' || url.protocol === 'data:' || url.origin === window.location.origin
+    )
+  }
+
+  private attachBacking(): void {
+    const graph = this.karaoke
+    if (!graph || graph.source || graph.ctx.state !== 'running' || !this.canProcess(this.audio.src))
+      return
+    graph.source = graph.ctx.createMediaElementSource(this.audio)
+    graph.source.connect(graph.dry)
+    graph.source.connect(graph.stereo)
+    this.processed = this.audio
+  }
+
+  hasKaraokeBacking(): boolean {
+    return this.processed === this.audio && this.canProcess(this.audio.src)
+  }
+
+  setKaraokeBackingVolume(value: number): void {
+    const graph = this.karaoke
+    if (graph) graph.backing.gain.setTargetAtTime(value, graph.ctx.currentTime, 0.03)
   }
 
   setKaraokeAccompaniment(enabled: boolean): void {
@@ -146,16 +206,8 @@ export class AudioEngine {
     return this.karaoke?.ctx ?? null
   }
 
-  getKaraokeRecordStream(): MediaStream | null {
-    return this.karaoke?.record.stream ?? null
-  }
-
   getKaraokeRecordDestination(): MediaStreamAudioDestinationNode | null {
     return this.karaoke?.record ?? null
-  }
-
-  karaokeReady(): boolean {
-    return this.karaoke !== null
   }
 
   get currentTime(): number {
@@ -166,11 +218,18 @@ export class AudioEngine {
     return Number.isFinite(this.audio.duration) ? this.audio.duration : 0
   }
 
-  destroy(): void {
+  private unload(audio: HTMLAudioElement): void {
     this.stopLoop()
-    this.audio.pause()
-    this.audio.removeAttribute('src')
-    this.audio.load()
+    audio.pause()
+    audio.removeAttribute('src')
+    audio.load()
+  }
+
+  destroy(): void {
+    this.callbacks = {}
+    this.unload(this.audio)
+    if (this.processed && this.processed !== this.audio) this.unload(this.processed)
+    this.processed = null
     if (this.karaoke) {
       void this.karaoke.ctx.close()
       this.karaoke = null

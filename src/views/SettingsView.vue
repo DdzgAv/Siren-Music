@@ -40,6 +40,19 @@ const sections = [
     <p class="page-desc">当前为骨架，选项将在后续里程碑接入。</p>
 
     <div class="settings">
+      <section class="block">
+        <h2 class="block-title">K 歌</h2>
+        <dl class="rows">
+          <div class="row">
+            <dt>麦克风</dt>
+            <dd>手动开启，退出 K 歌后释放</dd>
+          </div>
+          <div class="row">
+            <dt>录音仅保存在当前浏览器</dt>
+            <dd><RouterLink to="/recordings">我的录音 →</RouterLink></dd>
+          </div>
+        </dl>
+      </section>
       <section v-for="section in sections" :key="section.title" class="block">
         <h2 class="block-title">{{ section.title }}</h2>
         <dl class="rows">
@@ -93,5 +106,12 @@ const sections = [
 .row dd {
   margin: 0;
   color: var(--muted);
+}
+.row a {
+  color: var(--ink);
+}
+.row a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 </style>
