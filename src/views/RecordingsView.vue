@@ -93,7 +93,6 @@ function edit(info: RecordingInfo) {
   <section class="recordings">
     <p class="page-label">KARAOKE</p>
     <h1 class="page-title">我的录音</h1>
-    <p class="page-desc">录音保存在当前浏览器。可下载音频作为备份。</p>
     <nav class="recordings-nav" aria-label="页面导航">
       <RouterLink to="/library">返回曲库</RouterLink>
       <RouterLink v-if="player.current" to="/karaoke">返回 K 歌</RouterLink>
@@ -102,7 +101,7 @@ function edit(info: RecordingInfo) {
     <SavedBackings v-if="!editing && !preview" />
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-if="loading" role="status">正在读取录音…</p>
-    <p v-else-if="!error && !items.length">还没有录音。播放一首歌，进入 K 歌后即可录制。</p>
+    <p v-else-if="!error && !items.length">暂无录音</p>
 
     <RemixEditor
       v-if="editing"

@@ -188,7 +188,7 @@ export function useKaraokeMicrophone(
       micEnabled.value = true
       startMeter()
       void inputs.refresh()
-      notify('麦克风已开启，建议佩戴耳机')
+      notify('麦克风已开启')
     } catch (cause) {
       if (request.signal.aborted) return
       stopMic()

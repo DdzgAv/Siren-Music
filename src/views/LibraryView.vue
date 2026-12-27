@@ -126,7 +126,7 @@ async function chooseFolder() {
     notify(
       added > 0
         ? `已添加 ${added} 首歌曲${skipped > 0 ? `，跳过 ${skipped} 个文件` : ''}`
-        : '没有新的歌曲（可能已经导入过）',
+        : '没有新的歌曲',
     )
   } catch {
     library.setStatus('idle')
@@ -142,7 +142,7 @@ async function scanAndAdd(files: File[], handles?: PickedFileHandle[]) {
     const tracks = await scanFiles(files, (progress) => library.updateScan(progress), handles)
     const added = library.addTracks(tracks)
     if (!(await persistLibrary())) return
-    notify(added > 0 ? `已添加 ${added} 首歌曲` : '没有新的歌曲（可能已经导入过）')
+    notify(added > 0 ? `已添加 ${added} 首歌曲` : '没有新的歌曲')
   } catch {
     library.setStatus('idle')
     notify('解析文件失败，请重试')
@@ -373,16 +373,14 @@ function onDrop(target: Track, event: DragEvent) {
   window.setTimeout(() => {
     if (freshPlaylistId.value === id) freshPlaylistId.value = null
   }, 900)
-  notify('已创建歌单，输入名称')
+  notify('已创建歌单')
 }
 </script>
 
 <template>
   <section class="music-page">
     <div v-if="library.needsAccess" class="restore">
-      <p class="restore-text">
-        已从本地缓存恢复 {{ library.trackCount }} 首歌曲。浏览器需要重新授权文件访问，才能播放。
-      </p>
+      <p class="restore-text">本地曲库 · {{ library.trackCount }} 首</p>
       <button class="btn" type="button" :disabled="restoring" @click="restoreAccess">
         {{ restoring ? '恢复中…' : '恢复访问' }}
       </button>
@@ -612,8 +610,7 @@ function onDrop(target: Track, event: DragEvent) {
             />
 
             <div v-else class="panel">
-              <p class="panel-title">这个筛选下还没有歌曲</p>
-              <p class="panel-text">点左侧「全部歌曲」回到完整曲库。</p>
+              <p class="panel-title">暂无歌曲</p>
             </div>
           </template>
         </div>

@@ -175,9 +175,6 @@ dialog h2 {
   margin: 0;
   font-size: 22px;
 }
-dialog p {
-  font-size: 14px;
-}
 dialog div {
   display: flex;
   gap: 12px;

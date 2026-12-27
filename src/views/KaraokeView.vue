@@ -331,20 +331,8 @@ onBeforeUnmount(() => {
             Demucs · 预先生成 AI 伴奏
           </button>
         </div>
-        <p class="track-note" role="status">
-          {{
-            error ||
-            (isOnline && demucs.cached && !accompaniment && !hasBacking
-              ? '耳机播放原唱，作品使用已关联的 AI 伴奏'
-              : demucs.message) ||
-            (isOnline && mixReady
-              ? '请选择同版本 WAV、MP3 或 FLAC，仅在本机分离'
-              : hasBacking
-                ? '切换只影响跟唱，提交后自动提取伴奏'
-                : player.audioReady
-                  ? '仅支持原唱练习，录音仅含人声'
-                  : '播放歌曲后可检测伴奏')
-          }}
+        <p v-if="error || demucs.message" class="track-note" role="status">
+          {{ error || demucs.message }}
         </p>
       </PlaybackPanel>
 
@@ -362,7 +350,6 @@ onBeforeUnmount(() => {
           <button v-if="isLocal" class="btn btn--ghost" type="button" @click="fileInput?.click()">
             ＋ 导入 LRC
           </button>
-          <span v-else>这首歌可以直接跟唱</span>
         </div>
         <input
           v-if="isLocal"

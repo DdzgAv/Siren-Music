@@ -74,9 +74,7 @@ function confirm() {
         </label>
 
         <p v-if="candidates.length === 0" class="empty">
-          {{
-            library.tracks.length === 0 ? '曲库是空的，先去「本地管理」导入' : '没有可添加的歌曲'
-          }}
+          {{ library.tracks.length === 0 ? '曲库为空' : '没有可添加的歌曲' }}
         </p>
 
         <ul v-else class="list">

@@ -160,7 +160,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
         <SyncedLyrics v-if="player.lyrics.length" />
         <div v-else-if="!isLocal" class="ly-empty">
           <p class="ly-empty-title">暂无歌词</p>
-          <p class="ly-empty-text">这首歌暂时没有歌词。</p>
         </div>
 
         <div v-else class="ly-blank" aria-hidden="true"></div>
@@ -305,19 +304,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   margin: 0;
   font-size: 18px;
   font-weight: 700;
-}
-
-.ly-empty-text {
-  margin: 0 0 12px;
-  max-width: 380px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
-.ly-empty-text code {
-  padding: 1px 4px;
-  background: var(--soft);
-  font-size: 11px;
 }
 
 @media (max-width: 1100px) {

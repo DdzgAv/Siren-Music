@@ -35,7 +35,7 @@ onMounted(async () => {
     initial = stems.levels
     levels.value = { ...initial }
     if (props.take) {
-      status.value = props.take.original ? '正在本机提取伴奏，请保留此页面…' : '正在合成人声和伴奏…'
+      status.value = props.take.original ? '正在本机提取伴奏…' : '正在合成人声和伴奏…'
       const ready = await prepareTake(props.take, job.signal)
       mix = ready.mix
       detail.value = ready.detail
@@ -87,12 +87,12 @@ watch(
     mix?.adjust(value)
     if (props.take && duration.value) {
       emit('dirty', true)
-      status.value = '调音已更改，保存或导出即可更新作品'
+      status.value = '调音已更改'
     }
     if (download.value) {
       URL.revokeObjectURL(download.value)
       download.value = ''
-      if (!props.take) status.value = '设置已更改，另存后可下载新混音'
+      if (!props.take) status.value = '调音已更改'
     }
   },
   { deep: true },
@@ -141,9 +141,7 @@ async function save(exportFile = false) {
     await saveRecording({ info, audio })
     if (!closed) emit('saved', info)
     emit('dirty', false)
-    status.value = props.take
-      ? '混音已保存到「我的录音」，离开后将释放临时音轨'
-      : '已另存到我的录音，原始分轨仍可编辑'
+    status.value = props.take ? '混音已保存' : '混音已另存'
   } catch {
     status.value = download.value ? '本地存储空间不足，请直接下载 WAV' : '混音生成失败，请重试'
   } finally {
@@ -226,7 +224,7 @@ onBeforeUnmount(() => {
       </div>
     </template>
     <a v-if="dryUrl" :href="dryUrl" :download="dryName">下载个人干声</a>
-    <p role="status">{{ status }}</p>
+    <p v-if="status" role="status">{{ status }}</p>
   </section>
 </template>
 

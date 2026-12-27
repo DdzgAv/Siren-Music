@@ -61,7 +61,7 @@ async function poll() {
   }
 }
 
-const SERVICE_HINT = '登录服务未启动：请先运行 pnpm server，并确认 KuGouMusicApi 在 3000 端口。'
+const SERVICE_HINT = '登录服务未启动'
 
 async function start() {
   reset()
@@ -133,7 +133,6 @@ onBeforeUnmount(stopPolling)
             </Transition>
             <p class="message">{{ error || message || '准备中…' }}</p>
             <button v-if="error" class="retry" type="button" @click="start">重试</button>
-            <p class="tip">登录态只保存在本地 BFF，前端拿不到原始 cookie。</p>
           </div>
         </section>
       </div>
@@ -351,9 +350,4 @@ onBeforeUnmount(stopPolling)
   font-size: 11px;
 }
 
-.tip {
-  margin: 0;
-  color: var(--muted);
-  font-size: 11px;
-}
 </style>

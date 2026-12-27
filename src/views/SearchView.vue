@@ -70,7 +70,7 @@ onBeforeUnmount(() => {
           <template v-else>
             共 {{ total }} 首 · 已显示 {{ songs.length }} 首 · 音源：酷狗音乐
           </template>
-          <template v-if="!onlineReady"> · BFF 未连接</template>
+          <template v-if="!onlineReady"> · 在线服务未连接</template>
         </p>
       </div>
       <button class="btn btn--ghost" type="button" @click="loginOpen = true">
@@ -114,27 +114,18 @@ onBeforeUnmount(() => {
       <button class="btn btn--ghost" type="button" @click="clearArtist">返回搜索</button>
     </div>
 
-    <p v-if="!onlineReady" class="notice">
-      在线服务未启动：先运行 <code>pnpm server</code>，并确保 KuGouMusicApi 在 3000 端口。
-    </p>
-    <p v-else-if="!loggedIn" class="notice">
-      未登录只能搜索；播放需要扫码登录（酷狗风控），播放失败会自动跳过。
-    </p>
-
     <div v-if="loading || artistLoading" class="panel">
       <p class="panel-title">加载中…</p>
     </div>
 
     <div v-else-if="error && visibleTracks.length === 0" class="panel">
       <p class="panel-title">{{ error }}</p>
-      <p v-if="error.includes('登录')" class="panel-text">扫码登录后重试。</p>
     </div>
 
     <TrackList v-else-if="visibleTracks.length" :tracks="visibleTracks" @play="play" />
 
-    <div v-else class="panel">
-      <p class="panel-title">输入关键词开始搜索</p>
-      <p class="panel-text">在顶部 SEARCH 里输入歌曲、歌手或专辑，回车。</p>
+    <div v-else-if="keyword || selectedArtist" class="panel">
+      <p class="panel-title">暂无搜索结果</p>
     </div>
 
     <div v-if="!selectedArtist && remaining > 0" class="more">
@@ -280,21 +271,6 @@ onBeforeUnmount(() => {
 .selected-meta {
   margin: 0;
   color: var(--muted);
-  font-size: 11px;
-}
-
-.notice {
-  margin: 18px 0 0;
-  padding: 10px 12px;
-  border-left: 2px solid var(--ink);
-  background: var(--soft);
-  color: var(--steel);
-  font-size: 12px;
-}
-
-.notice code {
-  padding: 1px 4px;
-  background: #fff;
   font-size: 11px;
 }
 

@@ -34,14 +34,11 @@ const recordingHint = computed(() => {
   const { capture, mic, hasBacking } = props
   if (capture.message) return capture.message
   if (!capture.supported) return '当前浏览器不支持录音'
-  if (props.loading && !capture.active) return '等待歌曲加载完成'
-  if (props.separating) return '等待伴奏分离完成或取消后录音'
-  if (props.live && !hasBacking) return '先共享授权音源标签页'
-  if (!mic.micEnabled) return '开启麦克风后可录音'
-  if (!hasBacking) return '当前仅录人声，提交后可调音并导出 WAV'
-  return capture.active
-    ? '歌曲结束后自动进入调音，也可提前提交'
-    : '提交后自动合成人声与伴奏，可调音并导出 WAV'
+  if (props.loading && !capture.active) return '歌曲加载中…'
+  if (props.separating) return '伴奏分离中…'
+  if (props.live && !hasBacking) return '音源未连接'
+  if (!mic.micEnabled) return '麦克风未开启'
+  return hasBacking ? '' : '仅录人声'
 })
 </script>
 
@@ -99,9 +96,7 @@ const recordingHint = computed(() => {
         <span>{{ mic.pitch ? mic.pitch + ' Hz' : '等待人声' }}</span>
         <span>人声稳定度 {{ mic.pitch ? mic.score + ' / 100' : '—' }}</span>
       </div>
-      <p role="status" :class="{ error: mic.error }">
-        {{ mic.error || '建议戴耳机，避免监听时啸叫' }}
-      </p>
+      <p v-if="mic.error" role="status" class="error">{{ mic.error }}</p>
     </section>
 
     <section class="console-block">
@@ -115,7 +110,6 @@ const recordingHint = computed(() => {
         :label="aiActive || live ? '伴奏' : '底轨'"
         :disabled="!hasBacking"
       />
-      <p>原唱与伴奏只切换跟唱声音，录后可单独调音。</p>
     </section>
 
     <section class="console-block">
@@ -140,13 +134,14 @@ const recordingHint = computed(() => {
       </button>
       <dialog v-if="capture.active" ref="dialog" aria-labelledby="finish-title" @keydown.stop>
         <h2 id="finish-title">确认提前结束演唱？</h2>
-        <p>歌曲尚未结束。提交后将停止录音，进入调音页。</p>
         <div>
           <button type="button" class="btn btn--ghost" @click="dialog?.close()">继续演唱</button>
           <button type="button" class="btn" @click="$emit('submit')">结束并提交</button>
         </div>
       </dialog>
-      <p role="status" :class="{ error: capture.preview?.unsaved }">{{ recordingHint }}</p>
+      <p v-if="recordingHint" role="status" :class="{ error: capture.preview?.unsaved }">
+        {{ recordingHint }}
+      </p>
       <RouterLink
         v-if="capture.editableId"
         class="edit-link"

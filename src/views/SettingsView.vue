@@ -20,7 +20,7 @@ const sections = [
     title: '外观',
     rows: [
       { label: '主题', value: '纯白工业风' },
-      { label: '字体', value: '系统字体（可替换）' },
+      { label: '字体', value: '系统字体' },
     ],
   },
   {
@@ -37,7 +37,6 @@ const sections = [
   <section>
     <p class="page-label">SETTINGS</p>
     <h1 class="page-title">设置</h1>
-    <p class="page-desc">当前为骨架，选项将在后续里程碑接入。</p>
 
     <div class="settings">
       <section class="block">
@@ -45,10 +44,10 @@ const sections = [
         <dl class="rows">
           <div class="row">
             <dt>麦克风</dt>
-            <dd>手动开启，退出 K 歌后释放</dd>
+            <dd>手动开启</dd>
           </div>
           <div class="row">
-            <dt>录音仅保存在当前浏览器</dt>
+            <dt>本地录音</dt>
             <dd><RouterLink to="/recordings">我的录音 →</RouterLink></dd>
           </div>
         </dl>

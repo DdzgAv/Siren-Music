@@ -52,7 +52,7 @@ export function useDemucs() {
         message.value = ''
         return
       }
-      message.value = 'Demucs 正在本机分离，可能需要几分钟…'
+      message.value = 'Demucs 正在本机分离…'
       blob = await separateBacking(file, signal)
       signal.throwIfAborted()
     }
@@ -82,7 +82,7 @@ export function useDemucs() {
     message.value = !cached.value
       ? '本地缓存失败，请下载伴奏'
       : online
-        ? '已关联本机伴奏，下次进入 K 歌自动加载'
+        ? '已关联本机伴奏'
         : '伴奏已保存在此浏览器'
   }
 

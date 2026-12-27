@@ -58,7 +58,6 @@ onBeforeRouteLeave(async () => {
         </div>
         <h2>{{ live.title || '连接授权音源' }}</h2>
         <template v-if="!live.active">
-          <p>选择自己创作或获准处理的音频。原播放器会暂停，音源页仅在本次演唱中使用。</p>
           <div class="step">
             <strong>01</strong>
             <div>
@@ -76,7 +75,6 @@ onBeforeRouteLeave(async () => {
               >
                 使用当前曲库歌曲
               </button>
-              <p>在新标签页选择文件，准备好后回到这里。</p>
             </div>
           </div>
           <div class="step">
@@ -85,10 +83,8 @@ onBeforeRouteLeave(async () => {
               <button class="btn" :disabled="!live.title || live.pending" @click="live.start">
                 {{ live.pending ? '等待授权…' : '共享标签页音频' }}
               </button>
-              <p>选择「Hydrogen 授权音源」标签页，勾选同时分享音频。仅处理声音，不保存画面。</p>
             </div>
           </div>
-          <p>请使用桌面版 Chrome 或 Edge。共享音频需要 HTTPS 或 localhost。</p>
         </template>
         <template v-else>
           <div class="timeline">
@@ -115,15 +111,7 @@ onBeforeRouteLeave(async () => {
               <button :aria-pressed="!!live.strength" @click="live.strength = 1">伴奏</button>
             </div>
             <MixSlider v-if="!live.ai" v-model="live.strength" label="消音强度" />
-            <p>
-              {{
-                live.ai
-                  ? '提交后使用本次 AI 伴奏，原唱仅用于跟唱。'
-                  : '削弱立体声中间的人声，可能同时削弱部分乐器。单声道建议使用音源页的 AI 预处理。'
-              }}
-            </p>
           </div>
-          <p>戴上耳机，开启麦克风后开始录音。只保存最终混音，停止共享时自动结束录音。</p>
         </template>
         <p v-if="live.error" role="alert">{{ live.error }}</p>
       </section>

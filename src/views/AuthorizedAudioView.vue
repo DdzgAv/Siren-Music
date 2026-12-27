@@ -162,13 +162,9 @@ onBeforeUnmount(() => {
   <main>
     <span class="page-label">Hydrogen / Source</span>
     <h1 class="page-title">授权音源</h1>
-    <p>仅使用本人创作或获准消音、混音和录制的音频。</p>
     <section class="panel">
       <h2 class="panel-title">{{ title || (loading ? '本机 Demucs 正在分离…' : '选择一首歌') }}</h2>
-      <p v-if="title && !shared" class="panel-text">
-        返回「共享伴唱」，选择此标签页并勾选分享音频。演唱时请保持本页打开。
-      </p>
-      <p v-if="shared" class="panel-text">已连接，回到伴唱台即可调节音量并录音。</p>
+      <p v-if="shared" class="panel-text">已连接</p>
       <p v-if="error" role="alert">{{ error }}</p>
       <audio
         ref="media"
@@ -182,10 +178,7 @@ onBeforeUnmount(() => {
       ></audio>
       <template v-if="!shared && !loading">
         <button v-if="title" class="btn btn--ghost" @click="release">清除音源</button>
-        <label v-if="!title"
-          ><input v-model="ai" type="checkbox" /> 使用本机 Demucs
-          预处理（需等待，仅本次有效）</label
-        >
+        <label v-if="!title"><input v-model="ai" type="checkbox" /> 使用本机 Demucs 预处理</label>
         <input
           ref="input"
           type="file"

@@ -35,7 +35,7 @@ onBeforeRouteLeave(
     </div>
     <div v-else class="panel">
       <h2>本次调音已结束</h2>
-      <p>临时音轨已释放，已保存的混音可在「我的录音」中回放和下载。</p>
+      <p>临时音轨已释放</p>
       <RouterLink class="btn" to="/recordings">查看我的录音</RouterLink>
     </div>
   </section>

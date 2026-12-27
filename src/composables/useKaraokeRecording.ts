@@ -111,7 +111,7 @@ export function useKaraokeRecording(onSubmit?: (take: KaraokeTake) => void) {
             try {
               await saveRecording({ info: { ...info, editable: true }, audio, stems })
               editableId.value = id
-              message.value = '已保存混音和分轨，可继续调音'
+              message.value = '已保存混音和分轨'
             } catch {
               // 空间不足时尝试仅保存体积更小的现场混音。
               message.value = '分轨保存失败，已保留现场混音'

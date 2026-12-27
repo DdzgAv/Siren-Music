@@ -22,7 +22,7 @@ export function consumeTake() {
 
 export async function prepareTake(take: KaraokeTake, signal?: AbortSignal) {
   let hasBacking = take.info.mode !== 'voice'
-  let detail = take.info.mode === 'voice' ? '仅人声 · 当前歌曲没有可用伴奏' : '已使用 AI 伴奏'
+  let detail = take.info.mode === 'voice' ? '仅人声' : '已使用 AI 伴奏'
   const mix = await createRemix(take.stems, async (reference, ctx) => {
     if (!take.original) return reference
     // 只分离跟随实际暂停、跳转录到的音乐。麦克风始终留在浏览器。
@@ -40,7 +40,7 @@ export async function prepareTake(take: KaraokeTake, signal?: AbortSignal) {
       }
     }
     hasBacking = suppressCenter(reference)
-    detail = hasBacking ? '已使用声道消音，可能有原唱残留' : '未提取到立体声伴奏，当前仅有人声'
+    detail = hasBacking ? '声道消音' : '仅人声'
     return reference
   })
   return { mix, detail, hasBacking }
