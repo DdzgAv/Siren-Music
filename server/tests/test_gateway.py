@@ -171,7 +171,12 @@ async def test_network_errors_sanitized(tmp_path):
         error = await client.get('/api/search?q=歌曲')
         assert (error.status_code, error.json()) == (502, {'message': '搜索失败：上游不可用'})
         openapi = (await client.get('/api/openapi.json')).json()
-        assert len(openapi['paths']) == 10
+        assert len(openapi['paths']) == 16
+        assert 'post' in openapi['paths']['/api/video/bilibili/file']
+        assert 'get' in openapi['paths']['/api/video/bilibili']
+        failure = await client.get('/api/video/bilibili', params={'link': 'av123'})
+        assert failure.status_code == 502
+        assert 'private' not in failure.text
         separation = openapi['paths']['/api/karaoke/separate']['post']
         assert 'application/octet-stream' in separation['requestBody']['content']
         assert 'audio/wav' in separation['responses']['200']['content']

@@ -30,6 +30,12 @@ function saveBindings(bindings: Record<string, VideoBinding>): void {
   }
 }
 
+function releaseVideoUrl(urls: Record<string, string>, trackId: string) {
+  const url = urls[trackId]
+  if (url) URL.revokeObjectURL(url)
+  delete urls[trackId]
+}
+
 export const useVideoStore = defineStore('video', {
   state: () => ({
     bindings: loadBindings(),
@@ -59,17 +65,23 @@ export const useVideoStore = defineStore('video', {
       return this.urls[trackId]
     },
 
-    attachVideo(trackId: string, file: File) {
-      const previous = this.urls[trackId]
-      if (previous) URL.revokeObjectURL(previous)
+    hasVideo(trackId: string) {
+      return Boolean(this.urls[trackId])
+    },
 
+    releaseVideo(trackId: string) {
+      releaseVideoUrl(this.urls, trackId)
+    },
+
+    attachVideo(trackId: string, file: File) {
       const url = URL.createObjectURL(file)
+      this.releaseVideo(trackId)
       this.urls[trackId] = url
 
       const existing = this.bindings[trackId]
       this.bindings[trackId] = {
         fileName: file.name,
-        segments: existing?.segments ?? [],
+        segments: existing?.enabled && existing.fileName === file.name ? existing.segments : [],
         enabled: true,
       }
       this.persist()
@@ -77,10 +89,12 @@ export const useVideoStore = defineStore('video', {
 
     addSegment(trackId: string, segment: VideoSegment) {
       const binding = this.bindings[trackId]
-      if (!binding) return
+      if (!binding || !this.hasVideo(trackId)) return
       binding.enabled = true
-      binding.segments = [...binding.segments.filter((item) => item.start !== segment.start), segment]
-        .sort((a, b) => a.start - b.start)
+      binding.segments = [
+        ...binding.segments.filter((item) => item.start !== segment.start),
+        segment,
+      ].sort((a, b) => a.start - b.start)
       this.persist()
     },
 
@@ -93,15 +107,14 @@ export const useVideoStore = defineStore('video', {
 
     setEnabled(trackId: string, enabled: boolean) {
       const binding = this.bindings[trackId]
-      if (!binding) return
+      if (!binding || (enabled && !this.hasVideo(trackId))) return
+      if (!enabled) this.releaseVideo(trackId)
       binding.enabled = enabled
       this.persist()
     },
 
     clearVideo(trackId: string) {
-      const url = this.urls[trackId]
-      if (url) URL.revokeObjectURL(url)
-      delete this.urls[trackId]
+      this.releaseVideo(trackId)
       delete this.bindings[trackId]
       this.persist()
     },

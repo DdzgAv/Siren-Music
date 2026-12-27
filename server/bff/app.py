@@ -11,6 +11,10 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from .bilibili import resolve_video
+from .bilibili_account import router as account_router
+from .bilibili_file import router as file_router
+from .bilibili_sessions import BiliSessions
 from .config import Settings
 from .kugou import GatewayError, Kugou, UpstreamError
 from .session import Session
@@ -61,6 +65,13 @@ async def health(provider: Provider):
         'ok': await provider.healthy(), 'provider': 'kugou',
         'loggedIn': provider.session.logged_in, 'cookieNames': list(provider.session.cookies),
     }
+
+
+@router.get('/video/bilibili')
+async def bilibili(request: Request, link: str = ''):
+    return await fetch(
+        resolve_video(request.app.state.video_client, link), 'B 站视频信息暂时不可用，请稍后重试',
+    )
 
 
 @router.get('/search')
@@ -139,7 +150,11 @@ def create_app(settings: Settings | None = None, *, transport: httpx.AsyncBaseTr
     async def lifespan(app: FastAPI):
         async with httpx.AsyncClient(timeout=8, transport=transport, trust_env=False) as client:
             app.state.gateway = Kugou(client, settings.upstream, Session(settings.session_file, settings.cookie))
-            yield
+            async with httpx.AsyncClient(timeout=6, transport=transport, trust_env=False) as video_client:
+                app.state.video_client = video_client
+                app.state.bili_accounts = BiliSessions(settings.bili_session_dir)
+                app.state.bili_login_transport = transport
+                yield
 
     app = FastAPI(
         title='Hydrogen 音源网关', lifespan=lifespan, redirect_slashes=False,
@@ -148,6 +163,8 @@ def create_app(settings: Settings | None = None, *, transport: httpx.AsyncBaseTr
     app.state.separation_lock = asyncio.Lock()
     app.include_router(separation_router)
     app.include_router(router)
+    app.include_router(account_router)
+    app.include_router(file_router)
     app.add_exception_handler(RequestValidationError, invalid_query)
     app.add_exception_handler(GatewayError, gateway_error)
     app.add_exception_handler(StarletteHTTPException, http_error)

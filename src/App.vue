@@ -6,6 +6,7 @@ import PlayerBar from '@/components/layout/PlayerBar.vue'
 import QueuePanel from '@/components/player/QueuePanel.vue'
 import VideoLayer from '@/components/player/VideoLayer.vue'
 import VideoDialog from '@/components/player/VideoDialog.vue'
+import { bilibiliAccount } from '@/adapters/video/bilibili'
 import AppNotice from '@/components/common/AppNotice.vue'
 import { usePlayerShortcuts } from '@/composables/usePlayerShortcuts'
 import { useQueueCovers } from '@/composables/useQueueCovers'
@@ -26,6 +27,7 @@ const { notify } = useNotice()
 usePlayerShortcuts()
 useQueueCovers()
 
+const loginCheck = new AbortController()
 let persistTimer: ReturnType<typeof setInterval> | null = null
 
 function onPageHide() {
@@ -33,11 +35,14 @@ function onPageHide() {
 }
 
 onBeforeUnmount(() => {
+  loginCheck.abort()
   if (persistTimer) clearInterval(persistTimer)
   window.removeEventListener('pagehide', onPageHide)
 })
 
 onMounted(async () => {
+  // 即使只听歌也续期本机登录标识，网关离线时不阻塞本地播放。
+  void bilibiliAccount('session', loginCheck.signal).catch(() => {})
   const snapshot = loadPlayerSnapshot()
   if (snapshot) player.restore(snapshot)
 

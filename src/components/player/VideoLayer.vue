@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { formatDuration } from '@/utils/format'
 import { useRoute } from 'vue-router'
-import { needsCorrection, resolveVideoTime } from '@/core/player/video'
+import { activeSegment, needsCorrection, resolveVideoTime } from '@/core/player/video'
 import { usePlayerStore } from '@/stores/player'
 import { useVideoStore } from '@/stores/video'
 
@@ -12,10 +12,16 @@ const video = useVideoStore()
 const videoEl = ref<HTMLVideoElement | null>(null)
 
 const dragging = ref(false)
-const duration = computed(() => player.duration || player.current?.duration || 0)
 const trackId = computed(() => player.current?.id ?? '')
 const binding = computed(() => (trackId.value ? video.getBinding(trackId.value) : undefined))
 const url = computed(() => (trackId.value ? video.urlFor(trackId.value) : undefined))
+const segment = computed(() => activeSegment(binding.value?.segments ?? [], player.progress))
+const start = computed(() => segment.value?.start ?? 0)
+const end = computed(() => Math.min(segment.value?.end ?? 0, player.duration || Infinity))
+const fill = computed(() => {
+  const length = end.value - start.value
+  return length > 0 ? ((player.progress - start.value) / length) * 100 + '%' : '0%'
+})
 const resolution = computed(() =>
   binding.value
     ? resolveVideoTime(binding.value.segments, player.progress)
@@ -56,6 +62,7 @@ function onVisibility() {
 }
 
 function closeVideo() {
+  dragging.value = false
   if (trackId.value) video.setEnabled(trackId.value, false)
 }
 
@@ -66,14 +73,27 @@ function onKeydown(event: KeyboardEvent) {
 }
 
 function onSeek(event: Event) {
-  player.seek((event.target as HTMLInputElement).valueAsNumber)
+  const target = (event.target as HTMLInputElement).valueAsNumber
+  // 片段右端是开区间。点到尽头时停在最后一帧，避免误触发自然结束。
+  const last = Math.max(start.value, end.value - 0.1)
+  if (target >= last && player.isPlaying) void player.toggle()
+  player.seek(Math.max(start.value, Math.min(target, last)))
   if (videoEl.value && resolution.value.active) {
     videoEl.value.currentTime = resolution.value.videoTime
   }
 }
 
-watch(visible, (shown) => {
-  if (!shown) videoEl.value?.pause()
+watch([visible, trackId], ([shown, id], [wasShown, previousId]) => {
+  if (shown || !wasShown) return
+  videoEl.value?.pause()
+  // 片段之间的空档仍需保留视频，最后一段结束后避免重播时自动进入。
+  if (
+    id === previousId &&
+    url.value &&
+    binding.value?.segments.every((segment) => player.progress >= segment.end)
+  ) {
+    closeVideo()
+  }
 })
 watch(trackId, () => {
   dragging.value = false
@@ -101,23 +121,29 @@ onBeforeUnmount(() => {
         @keydown.space.stop
         @click="player.toggle()"
       >
-        <video ref="videoEl" :src="url" muted playsinline preload="auto"></video>
+        <video v-if="url" ref="videoEl" :src="url" muted playsinline preload="auto"></video>
       </button>
       <div class="video-hud">
         <button
+          class="hud-cover hud-exit"
           type="button"
-          class="hud-exit"
-          aria-label="退出视频模式"
-          title="退出视频模式"
-          @keydown.space.stop
-          @click="closeVideo"
+          aria-label="双击歌曲封面退出曲绘"
+          title="双击封面退出曲绘"
+          @keydown.space.prevent
+          @keydown.enter.prevent="closeVideo"
+          @dblclick.stop="closeVideo"
         >
-          <span aria-hidden="true">×</span>
+          <img
+            v-if="player.current?.coverUrl"
+            :src="player.current.coverUrl"
+            alt=""
+            draggable="false"
+          />
+          <svg v-else viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="16" cy="16" r="13" />
+            <circle cx="16" cy="16" r="4" />
+          </svg>
         </button>
-        <div class="hud-cover">
-          <img v-if="player.current?.coverUrl" :src="player.current.coverUrl" alt="" />
-          <span v-else aria-hidden="true">NO COVER</span>
-        </div>
         <div class="hud-info">
           <p class="hud-title">{{ player.current?.title }}</p>
           <div class="hud-line">
@@ -125,10 +151,11 @@ onBeforeUnmount(() => {
               aria-label="歌曲和视频进度"
               type="range"
               class="hud-track"
-              min="0"
-              :max="duration"
+              :min="start"
+              :max="end"
               step="0.01"
               :value="player.progress"
+              :style="{ '--fill': fill }"
               :aria-valuetext="formatDuration(player.progress)"
               @pointerdown="dragging = true"
               @pointerup="dragging = false"
@@ -136,7 +163,7 @@ onBeforeUnmount(() => {
               @lostpointercapture="dragging = false"
               @input="onSeek"
             />
-            <span class="hud-time">{{ formatDuration(player.progress) }}</span>
+            <span class="hud-time">{{ formatDuration(player.progress).padStart(5, '0') }}</span>
           </div>
         </div>
       </div>
@@ -152,122 +179,122 @@ onBeforeUnmount(() => {
   overflow: hidden;
   background: #000;
 }
-
-.video-surface,
-.hud-exit {
+.video-surface {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: pointer;
 }
-
-.hud-exit {
-  z-index: 1;
-  display: flex;
-  justify-content: flex-end;
-  align-items: flex-start;
-  padding: 7px 12px;
-  color: inherit;
-  font-size: 20px;
-  line-height: 1;
-}
-
-.video-layer video {
+.video-surface video {
   width: 100%;
   height: 100%;
-  object-fit: contain;
-}
-
-.video-hud {
-  position: absolute;
-  top: 28px;
-  left: 28px;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  width: min(372px, calc(100vw - 56px));
-  padding: 12px 14px 12px 12px;
-  background: rgb(255 255 255 / 85%);
-  box-shadow: 0 10px 30px rgb(0 0 0 / 12%);
-  color: #0a0a0a;
-  -webkit-backdrop-filter: blur(28px) saturate(1.4) brightness(1.28);
-  backdrop-filter: blur(28px) saturate(1.4) brightness(1.28);
-}
-
-.hud-cover {
-  display: grid;
-  place-items: center;
-  width: 68px;
-  height: 68px;
-  flex: 0 0 auto;
-  border: 1px solid rgb(255 255 255 / 58%);
-  background: rgb(255 255 255 / 28%);
-  overflow: hidden;
-  font-family: var(--font-display);
-  font-size: 7px;
-  color: rgb(10 10 10 / 55%);
-  text-align: center;
-}
-
-.hud-cover img {
-  width: 100%;
-  height: 100%;
+  display: block;
   object-fit: cover;
 }
-
-.hud-info {
-  min-width: 0;
-  flex: 1;
-}
-
-.hud-title {
-  margin: 0 20px 0 0;
-  overflow: hidden;
+.video-hud {
+  position: absolute;
+  top: clamp(12px, 2.5vh, 28px);
+  left: clamp(12px, 2.6vw, 40px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: min(clamp(310px, 23vw, 380px), calc(100vw - 24px));
+  padding: 10px 16px 10px 10px;
+  /* 收窄画面明暗范围，给亮部留出层次，也让暗部的黑字可读。 */
+  --glass: blur(18px) saturate(1.15) contrast(0.74) brightness(0.9);
+  background: linear-gradient(115deg, rgb(242 246 250 / 60%), rgb(210 219 228 / 53%));
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 50%),
+    inset 0 0 0 1px rgb(255 255 255 / 18%),
+    0 0 0 1px rgb(15 22 32 / 10%),
+    0 8px 24px rgb(15 22 32 / 12%);
   color: #0a0a0a;
-  font-family: var(--font-sans);
-  font-size: 18px;
+  -webkit-backdrop-filter: var(--glass);
+  backdrop-filter: var(--glass);
+  user-select: none;
+}
+.hud-cover {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 58px;
+  height: 58px;
+  touch-action: manipulation;
+  background: rgb(255 255 255 / 28%);
+}
+.hud-cover img {
+  width: 58px;
+  height: 58px;
+  object-fit: cover;
+  pointer-events: none;
+}
+.hud-cover svg {
+  width: 65%;
+  pointer-events: none;
+}
+.hud-info {
+  flex: 1;
+  min-width: 0;
+}
+.hud-title {
+  margin: 4px 0 0;
+  overflow: hidden;
+  font-size: 17px;
   font-weight: 700;
   line-height: 1.3;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-
 .hud-line {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-top: 10px;
+  gap: 8px;
 }
-
 .hud-track {
-  position: relative;
-  z-index: 2;
   flex: 1;
   min-width: 0;
-  height: 20px;
+  width: 100%;
+  height: 24px;
+  padding: 0;
   margin: 0;
   cursor: pointer;
-  accent-color: #0a0a0a;
   touch-action: none;
+  appearance: none;
+  background: transparent;
+  --rail: linear-gradient(to right, currentColor var(--fill), transparent var(--fill));
 }
-
+.hud-track::-webkit-slider-runnable-track {
+  box-sizing: border-box;
+  height: 6px;
+  border: 1px solid rgb(10 10 10 / 54%);
+  background: var(--rail);
+}
+.hud-track::-moz-range-track {
+  box-sizing: border-box;
+  height: 6px;
+  border: 1px solid rgb(10 10 10 / 54%);
+  background: var(--rail);
+}
+.hud-track::-webkit-slider-thumb {
+  appearance: none;
+  width: 1px;
+  height: 4px;
+  background: currentColor;
+}
+.hud-track::-moz-range-thumb {
+  width: 1px;
+  height: 6px;
+  border: 0;
+  background: currentColor;
+}
 .hud-time {
-  flex: 0 0 auto;
-  color: #0a0a0a;
-  font-family: var(--font-display);
-  font-size: 12px;
-  line-height: 1;
+  font: 600 13px/1 var(--font-display);
+  font-variant-numeric: tabular-nums;
 }
-
 .video-enter-active,
 .video-leave-active {
   transition: opacity 0.2s ease;
 }
-
 .video-enter-from,
 .video-leave-to {
   opacity: 0;

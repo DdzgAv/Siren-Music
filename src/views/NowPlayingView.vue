@@ -21,7 +21,7 @@ const videoOn = computed(() => {
   const id = player.current?.id
   if (!id) return false
   const binding = video.getBinding(id)
-  return Boolean(binding?.enabled && video.urlFor(id))
+  return Boolean(binding?.enabled && video.hasVideo(id))
 })
 const isLocal = computed(() => player.current?.sourceId === 'local')
 

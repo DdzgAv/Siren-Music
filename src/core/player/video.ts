@@ -12,22 +12,22 @@ export interface VideoResolution {
   videoTime: number
 }
 
+export function activeSegment(segments: VideoSegment[], audioTime: number) {
+  // 绑定按起点升序保存，重叠位置优先采用刚进入的片段。
+  for (let i = segments.length - 1; i >= 0; i--) {
+    const segment = segments[i]
+    if (audioTime >= segment.start && audioTime < segment.end) return segment
+  }
+}
+
 /**
  * 以音频为主时钟，把歌曲时间映射到视频时间。
  * 不在任何片段内时 active=false。
  */
 export function resolveVideoTime(segments: VideoSegment[], audioTime: number): VideoResolution {
-  // 绑定按起点升序保存，重叠位置优先采用刚进入的片段。
-  for (let i = segments.length - 1; i >= 0; i--) {
-    const segment = segments[i]
-    if (audioTime >= segment.start && audioTime < segment.end) {
-      return {
-        active: true,
-        videoTime: segment.videoStart + (audioTime - segment.start),
-      }
-    }
-  }
-  return { active: false, videoTime: 0 }
+  const segment = activeSegment(segments, audioTime)
+  if (!segment) return { active: false, videoTime: 0 }
+  return { active: true, videoTime: segment.videoStart + (audioTime - segment.start) }
 }
 
 /**

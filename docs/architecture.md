@@ -54,7 +54,7 @@
 - 曲库快照依次保存普通曲目对象、原生句柄及按相同顺序排列的 `rootKeys` 和 `fileKeys`。重选时通过 `isSameEntry` 判断文件身份。旧快照按唯一匹配保留原 ID，无法确认来源时提示重新授权或重新导入。
 - `services/library-persistence.ts` 串行保存，避免较慢的缩略图转换覆盖新快照。写入异常由界面提示。IndexedDB 中的曲库快照不含音频文件。
 - 队列快照只保留酷狗 HTTP(S) 封面地址。`useQueueCovers` 从本地曲库同步本地封面，缺图的酷狗曲目优先匹配收藏和歌单，再使用搜索结果中的相同歌曲 ID。更换队列后忽略迟到的响应。
-- 视频浮层沿用音频主时钟。点击画面调用 player.toggle，滑杆触发 player.seek 并用 resolveVideoTime 换算片段偏移。退出只禁用当前视频绑定。
+- 视频浮层沿用音频主时钟。点击画面调用 player.toggle，滑杆触发 player.seek 并用 resolveVideoTime 换算片段偏移。确认添加后歌曲从头播放，插入点仅决定画面开始时间。进度条限定在当前片段。双击左上角封面、按 Esc 或播完最后一段时，停用当前绑定并释放本地视频 URL。再次进入需要重新选择文件或链接。
 
 ## 4. 数据流
 
@@ -84,6 +84,30 @@
 搜索、歌手、取流、歌词、二维码和登出沿用原有前端路径与 JSON 字段。上游请求设置超时，传输失败返回 `502` 与 `message` 字段。非同源浏览器请求仅允许本机 HTTP 来源。`/api/docs` 提供互动接口文档，`pnpm test:server` 使用模拟上游验证接口行为。
 
 FastAPI 检查正整数页码和每页条数、非负毫秒时长及非空二维码标识。参数异常返回 400，登录校验返回 401，无歌词候选返回 404，上游异常或缺失有效正文返回 502。歌词候选及下载接口允许上游同时返回 status=200 和 errcode=200。合法空搜索返回 200。健康探测限时 2 秒，业务操作总限时 9 秒，包含二次查询与音质回退。歌词缓存按曲目及专辑音频标识区分，最多 256 条，30 分钟过期，优先淘汰最近最少使用的条目。
+
+### B 站曲绘
+
+`GET /api/video/bilibili?link=…` 接收 BV 号、av 号、视频页或 b23.tv 短链。`server/bff/bilibili.py` 只访问固定域名，短链只读取一次跳转，校验目标后优先请求公开投稿详情（/x/web-interface/view），按 pages 选取分 P。详情请求限时 3 秒，暂不可用时回退到 /x/player/pagelist。单独的 HTTP 客户端不传递酷狗凭据。格式错误返回 400，找不到视频或分 P 返回 404，上游异常返回 502。
+
+前端类型 `src/types/video.ts` 的 `BilibiliVideo` 包含视频标识 id、分 P 标识 cid、序号 page、标题 title、可选 UP 主名称 author、封面 poster、时长 duration（秒）、宽高 width 和 height（像素）。poster 优先使用投稿 pic，缺失或地址不合规时回退到分 P 的 first_frame，仅允许 i 加数字的 hdslb.com 图片子域下的 /bfs/ 路径并统一为 HTTPS。无图返回空字符串，图片加载失败显示占位图标，缺少宽高时返回 0。弹窗切换来源时取消未完成的解析和下载。
+
+曲绘接口共用前缀 `/api/video/bilibili`。POST 操作要求同源前端发送 `X-WMP-Video: 1`，通过开发服务器的 /api 代理调用。
+
+| 路径 | 语义 |
+|---|---|
+| GET /session | 获取当前浏览器的登录状态 loggedIn，续期持久登录标识 |
+| POST /qr | 已有登录时返回 loggedIn 为 true，否则创建扫码会话并返回二维码 image |
+| POST /poll | 可选查询参数 remember，默认 false。扫码确认时决定是否跨重启保留会话。返回 status，取值 waiting、scanned、confirmed、expired |
+| POST /logout | 清除此浏览器在网关的 B 站会话 |
+| POST /file | 接收 id、cid 字符串及可选数字 quality，返回纯画面 video/mp4、Content-Length、X-Video-Width、X-Video-Height、X-Video-Quality 和 X-Video-Options（逗号分隔的档位） |
+
+扫码请求有效期 180 秒。界面默认勾选保持登录并发送 remember=true。取消勾选后，临时会话留在网关内存，最长 24 小时。勾选后，`bilibili_account.py` 在扫码成功时更换浏览器标识，仅记录平台提供的到期时间。平台未提供期限时不设置本地登录截止日。旧记录维持原到期时间。登录凭据仅向固定播放信息接口发送，酷狗会话、图片与媒体请求保持独立。
+
+`bilibili_sessions.py` 使用 cryptography 的 Fernet 加密会话。随机密钥保存在限定 B 站接口路径的 HttpOnly、SameSite=Strict Cookie 中，磁盘按标识摘要命名，在用户本地数据目录保存密文。浏览器关闭后，同一站点和浏览器配置可通过该 Cookie 恢复。过期、记录损坏、上游明确拒绝登录态或主动退出时删除对应文件。打开播放器或视频弹窗时按 [Chrome 的 400 天窗口](https://developer.chrome.com/blog/cookie-max-age-expires) 滚动续期浏览器标识，且不晚于平台到期时间。临时登录不续期。浏览器标识丢失后，遗留密文无法再用于登录。
+
+`bilibili_file.py` 从获准的 DASH 画面轨选取 H.264 MP4，默认选择最高可用常规档（80、64、32、16 对应 1080P、720P、480P、360P）。不请求音轨。仅从返回的 HTTPS bilivideo.com 子域读取，禁止跳转。仅接受完整文件，超过 512 MiB 返回 413，选定画质失效返回 409。参考[扫码流程](https://github.com/bilibili-plugins/bilibili-api-collect/blob/master/docs/login/login_action/QR.md)与[视频流字段](https://github.com/yi-zhu/bilibili-API/blob/master/docs/video/videostream_url.md)。
+
+`src/adapters/video/bilibili.ts` 按实际轨道信息更新画质与进度，校验下载大小后生成临时 File。与本地文件共用 `attachVideo`、原生静音 video 和 150ms 漂移校正。仅保存片段和文件名，刷新或退出后需重新插入。播放画面用 cover 等比铺满视口，边缘可能裁切。
 
 ## 6. 已实现 / 未实现
 

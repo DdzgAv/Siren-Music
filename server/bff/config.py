@@ -13,6 +13,7 @@ class Settings:
     port: int = 8787
     session_file: Path = SERVER_DIR / '.session.json'
     cookie: str = field(default='', repr=False)
+    bili_session_dir: Path = Path.home() / '.local' / 'share' / 'web-music-player' / 'bilibili'
 
     @classmethod
     def from_env(cls):
