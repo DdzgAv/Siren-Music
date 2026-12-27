@@ -9,7 +9,7 @@ mkdir -p "$RUN"
 info() { printf '\033[36m[dev-all]\033[0m %s\n' "$*"; }
 warn() { printf '\033[33m[dev-all]\033[0m %s\n' "$*"; }
 
-port_busy() { lsof -nP -iTCP:"$1" -sTCP:LISTEN -ti >/dev/null 2>&1; }
+services() { node "$ROOT/scripts/services.mjs" "$@"; }
 
 wait_http() {
   local url="$1" tries=40
@@ -21,8 +21,9 @@ wait_http() {
 }
 
 # 1) KuGouMusicApi
-if port_busy 3000; then
-  info "KuGouMusicApi 已在 3000 运行，跳过"
+busy="$(services busy kugou-api)"
+if [ "$busy" = yes ]; then
+  info "端口 3000 已占用，跳过"
 else
   if [ ! -f "$API_DIR/app.js" ]; then
     warn "找不到 KuGouMusicApi：$API_DIR"
@@ -35,17 +36,17 @@ else
     if [ ! -d node_modules ]; then
       pnpm install --prod
     fi
-    nohup node app.js > "$RUN/kugou-api.log" 2>&1 &
-    echo $! > "$RUN/kugou-api.pid"
   )
+  services start kugou-api
   if ! wait_http "http://127.0.0.1:3000/"; then
     warn "KuGouMusicApi 没有按时响应，看日志：$RUN/kugou-api.log"
   fi
 fi
 
 # 2) BFF
-if port_busy 8787; then
-  info "BFF 已在 8787 运行，跳过"
+busy="$(services busy bff)"
+if [ "$busy" = yes ]; then
+  info "端口 8787 已占用，跳过"
 else
   info "准备 FastAPI BFF（首次运行会安装锁定的 Python 依赖）"
   cd "$ROOT"
@@ -54,8 +55,7 @@ else
     exit 1
   fi
   uv sync --project server --locked --no-dev
-  nohup bash -c 'cd server && exec .venv/bin/python -m bff' > "$RUN/bff.log" 2>&1 &
-  echo $! > "$RUN/bff.pid"
+  services start bff
   if ! wait_http "http://127.0.0.1:8787/api/health"; then
     warn "FastAPI BFF 没有按时响应，看日志：$RUN/bff.log"
     exit 1
@@ -63,13 +63,13 @@ else
 fi
 
 # 3) Vite
-if port_busy 8080; then
-  info "前端 8080 已在运行，跳过"
+busy="$(services busy vite)"
+if [ "$busy" = yes ]; then
+  info "端口 8080 已占用，跳过"
 else
   info "启动 Vite"
   cd "$ROOT"
-  nohup pnpm dev > "$RUN/vite.log" 2>&1 &
-  echo $! > "$RUN/vite.pid"
+  services start vite
   if ! wait_http "http://localhost:8080/"; then
     warn "前端没有按时响应，看日志：$RUN/vite.log"
   fi

@@ -17,12 +17,12 @@ pnpm start:all
 
 ```bash
 pnpm status:all   # 看三个服务是否在跑
-pnpm stop:all     # 全部停止
+pnpm stop:all     # 仅停止本项目可核验的托管服务
 ```
 
 > 如果只想跑本地曲库（不要在线音源）：`pnpm dev`。
 > 服务日志在 `.run/`，端口分别是 3000 / 8787 / 8080。uv 会准备 Python 环境并按 `server/uv.lock` 安装依赖。
-> 如果迁移前的服务仍在运行，先执行 `pnpm stop:all` 再启动，以切换到 FastAPI。
+> `pnpm status:all` 区分本项目托管、端口占用但未托管和未监听。新版只管理由本工作区 `pnpm start:all` 启动并成功登记的服务。旧 PID、手动启动及端口冲突均不接管。要切换旧服务，请在原启动终端确认归属后用 Ctrl+C 停止。
 
 ## K 歌与本地 AI 伴奏
 
@@ -57,7 +57,7 @@ pnpm stop:all     # 全部停止
 | 命令 | 作用 |
 |---|---|
 | `pnpm start:all` | 一键启动酷狗 API + BFF + 前端 |
-| `pnpm stop:all` | 停止三个服务 |
+| `pnpm stop:all` | 仅停止身份核验通过的托管服务 |
 | `pnpm status:all` | 查看端口与 BFF 健康状态 |
 | `pnpm dev` | 只启动前端（8080） |
 | `pnpm build` | 类型检查 + 生产构建 |

@@ -133,8 +133,32 @@ async def gateway_error(_request: Request, error: GatewayError):
     return JSONResponse({'message': error.message}, status_code=error.status)
 
 
-async def invalid_query(_request: Request, _error: RequestValidationError):
-    return JSONResponse({'message': '页码、每页数量须为正整数，时长须为非负整数'}, status_code=400)
+PARAMETER_ERRORS = {
+    ('query', 'page'): '页码须为正整数',
+    ('query', 'limit'): '每页数量须为正整数',
+    ('query', 'duration'): '时长须为非负整数（毫秒）',
+    ('query', 'remember'): '保持登录参数 remember 须为布尔值',
+    ('body',): '请求体须为 JSON 对象',
+    ('body', 'id'): '视频编号 id 须为字符串',
+    ('body', 'cid'): '分 P 编号 cid 须为字符串',
+    ('body', 'quality'): '画质参数 quality 须为整数',
+}
+MISSING_FIELDS = {
+    ('body',): '请提供 JSON 请求体',
+    ('body', 'id'): '缺少视频编号 id',
+    ('body', 'cid'): '缺少分 P 编号 cid',
+}
+
+
+async def invalid_request(_request: Request, error: RequestValidationError):
+    # 只返回预定义提示，避免把原始请求体、链接或凭据带入错误响应。
+    first = error.errors()[0]
+    if first['type'] == 'json_invalid':
+        message = '请求体不是有效的 JSON'
+    else:
+        messages = MISSING_FIELDS if first['type'] == 'missing' else PARAMETER_ERRORS
+        message = messages.get(tuple(first['loc']), '请求参数无效')
+    return JSONResponse({'message': message}, status_code=400)
 
 
 async def http_error(_request: Request, error: StarletteHTTPException):
@@ -165,7 +189,7 @@ def create_app(settings: Settings | None = None, *, transport: httpx.AsyncBaseTr
     app.include_router(router)
     app.include_router(account_router)
     app.include_router(file_router)
-    app.add_exception_handler(RequestValidationError, invalid_query)
+    app.add_exception_handler(RequestValidationError, invalid_request)
     app.add_exception_handler(GatewayError, gateway_error)
     app.add_exception_handler(StarletteHTTPException, http_error)
     app.middleware('http')(no_store)

@@ -1,17 +1,18 @@
 <script setup lang="ts">
+import { qualityLabel } from '@/sources/local/quality'
 import { ref } from 'vue'
 import type { Track } from '@/core/source/types'
 import { formatDuration, formatFileSize } from '@/utils/format'
 
 const props = withDefaults(
-  defineProps<{ tracks: Track[]; removable?: boolean; swipeDelete?: boolean }>(),
+  defineProps<{ tracks: Track[]; local?: boolean; removable?: boolean; swipeDelete?: boolean }>(),
   { removable: false, swipeDelete: false },
 )
 
 const emit = defineEmits<{
   play: [index: number]
   remove: [index: number]
-  delete: [index: number]
+  deleteTrack: [id: string]
 }>()
 
 const dragIndex = ref(-1)
@@ -78,12 +79,14 @@ function finishDrag(index: number, cancelled = false) {
   }
 
   dragX.value = 0
+  const id = props.tracks[index]?.id
+  if (!id) return
   removingIndex.value = index
   suppressUntil = Date.now() + 500
 
   setTimeout(() => {
     removingIndex.value = -1
-    emit('delete', index)
+    emit('deleteTrack', id)
   }, 320)
 }
 
@@ -111,7 +114,7 @@ function rowStyle(index: number) {
 </script>
 
 <template>
-  <div class="rows">
+  <div class="rows" :class="{ local }">
     <div
       v-for="(track, index) in tracks"
       :key="track.id"
@@ -134,20 +137,24 @@ function rowStyle(index: number) {
       >
         <span class="idx">{{ index + 1 }}</span>
         <span class="song">
-          <span class="cover">
+          <span v-if="!local" class="cover">
             <img v-if="track.coverUrl" :src="track.coverUrl" alt="" loading="lazy" />
             <span v-else class="cover-ph">{{ track.format.slice(0, 3).toUpperCase() }}</span>
           </span>
           <span class="names">
             <span class="name">{{ track.title }}</span>
-            <span class="sub">
+            <span v-if="local" class="sub">
+              <strong>{{ track.format.toUpperCase() }}</strong>
+              {{ qualityLabel(track) || (track.fileSize ? formatFileSize(track.fileSize) : '') }}
+            </span>
+            <span v-else class="sub">
               {{ track.format.toUpperCase() }}
               <template v-if="track.fileSize"> · {{ formatFileSize(track.fileSize) }}</template>
             </span>
           </span>
         </span>
         <span class="cell">{{ track.artist }}</span>
-        <span class="cell">{{ track.album }}</span>
+        <span v-if="!local" class="cell">{{ track.album }}</span>
         <span class="time">{{ formatDuration(track.duration) }}</span>
 
         <button
@@ -309,7 +316,7 @@ function rowStyle(index: number) {
   opacity: 1;
 }
 
-.row:hover .time {
+.row:hover:has(.remove) .time {
   opacity: 0;
 }
 
@@ -320,6 +327,59 @@ function rowStyle(index: number) {
 
   .row .cell:nth-of-type(2) {
     display: none;
+  }
+}
+.local .row {
+  grid-template-columns: 28px minmax(0, 1.55fr) minmax(0, 1fr) 54px;
+  gap: 10px;
+  padding: 12px 10px;
+  border: 0;
+}
+.local .idx {
+  text-align: center;
+}
+.local .name {
+  font-size: 14px;
+}
+.local .sub {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  letter-spacing: 0;
+  color: var(--steel);
+  margin-top: 2px;
+}
+.local strong {
+  display: inline-block;
+  margin-right: 5px;
+  padding: 0 4px;
+  font-size: 9px;
+  line-height: 14px;
+  background: #f5e9bd;
+  color: #695317;
+}
+.local .time,
+.local .cell {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+.local .time {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 550px) {
+  .local .row {
+    grid-template-columns: 20px minmax(0, 1fr) 44px;
+    gap: 6px;
+    padding: 8px 0;
+  }
+  .local .cell {
+    grid-column: 2;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .local .time {
+    grid-area: 1/3/3/4;
   }
 }
 </style>

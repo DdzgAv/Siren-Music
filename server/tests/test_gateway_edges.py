@@ -163,6 +163,33 @@ async def test_error_contract_documented(tmp_path):
         assert schema['components']['schemas']['ErrorResponse']['required'] == ['message']
 
 
+@pytest.mark.parametrize('status', [200, 401, 403, 502])
+async def test_stream_verification_stops_fallback(tmp_path, status):
+    calls = []
+
+    def respond(request):
+        calls.append(request.url.params['quality'])
+        return httpx.Response(status, json={'error_code': '20028', 'error': '验证: private'})
+
+    async with gateway(tmp_path, respond) as client:
+        result = await client.get('/api/track/song/url?quality=320')
+        assert result.status_code == 401
+        assert '验证' in result.json()['message'] or '风控' in result.json()['message']
+        assert 'private' not in result.text
+        assert calls == ['320']
+
+
+async def test_stream_entitlement_is_track_specific(tmp_path):
+    def respond(request):
+        return httpx.Response(200, json={'status': 2, 'fail_process': ['pkg', 'buy']})
+
+    async with gateway(tmp_path, respond) as client:
+        result = await client.get('/api/track/song/url')
+        assert result.status_code == 502
+        assert '播放权益' in result.json()['message']
+        assert '登录' not in result.text
+
+
 async def test_lyric_success_code_is_scoped_to_lyrics(tmp_path):
     def respond(request):
         if request.url.path == '/search/lyric':
@@ -179,3 +206,82 @@ async def test_lyric_success_code_is_scoped_to_lyrics(tmp_path):
     async with gateway(tmp_path, respond) as client:
         assert (await client.get('/api/track/test/lyric')).json() == {'lyric': '[00:00]test'}
         assert (await client.get('/api/search?q=test')).status_code == 502
+
+
+@pytest.mark.parametrize('path, message', [
+    ('/search?q=q&page=0', '页码须为正整数'),
+    ('/artist/1/songs?limit=abc', '每页数量须为正整数'),
+    ('/track/song/lyric?duration=-1', '时长须为非负整数（毫秒）'),
+    ('/video/bilibili/poll?remember=secret', '保持登录参数 remember 须为布尔值'),
+])
+async def test_query_error_identifies_parameter(tmp_path, path, message):
+    async with gateway(tmp_path, lambda _: pytest.fail('unexpected request')) as client:
+        method = 'POST' if '/poll' in path else 'GET'
+        response = await client.request(method, '/api' + path)
+        assert (response.status_code, response.json()) == (400, {'message': message})
+
+
+@pytest.mark.parametrize('content, message', [
+    (b'', '请提供 JSON 请求体'),
+    (b'{"id":', '请求体不是有效的 JSON'),
+    (b'[]', '请求体须为 JSON 对象'),
+    (b'{}', '缺少视频编号 id'),
+    (b'{"id":"test"}', '缺少分 P 编号 cid'),
+    (b'{"id":"test","cid":123}', '分 P 编号 cid 须为字符串'),
+    (b'{"id":"test","cid":"1","quality":"secret"}', '画质参数 quality 须为整数'),
+])
+async def test_video_request_body_errors(tmp_path, content, message):
+    async with gateway(tmp_path, lambda _: pytest.fail('unexpected request')) as client:
+        response = await client.post('/api/video/bilibili/file', content=content,
+                                     headers={'content-type': 'application/json', 'X-WMP-Video': '1'})
+        assert (response.status_code, response.json()) == (400, {'message': message})
+
+
+@pytest.mark.parametrize('responses, status, expected', [
+    ([(200, {'fail_process': ['pkg']}), (200, {'data': []})], 502, '播放权益'),
+    ([(200, {'data': []}), (502, {'fail_process': ['buy']})], 502, '播放权益'),
+    ([(200, {'fail_process': ['pkg']}), (403, {'errcode': 20028})], 401, '风控校验'),
+    ([(401, {'message': '请完成验证 secret'})], 401, '风控校验'),
+    ([(403, {'message': 'secret'})], 502, '上游不可用'),
+    ([(502, {'url': 'https://secret.test'})], 502, '上游不可用'),
+    ([(200, {'fail_process': ['pkg']}), (200, {'url': 'https://audio.test/ok'})], 200, 'https://audio.test/ok'),
+    ([(200, {'url': 'not a url'}), (200, {'url': 'https://audio.test/ok'})], 200, 'https://audio.test/ok'),
+])
+async def test_stream_error_precedence(tmp_path, responses, status, expected):
+    calls = []
+
+    def respond(request):
+        code, body = responses[len(calls)]
+        calls.append(request.url.params['quality'])
+        return httpx.Response(code, json=body)
+
+    async with gateway(tmp_path, respond) as client:
+        result = await client.get('/api/track/song/url?quality=320')
+        assert result.status_code == status
+        assert expected in result.json()['url' if status == 200 else 'message']
+        assert 'secret' not in result.text
+        assert calls == ['320', '128'][:len(responses)]
+
+
+async def test_stream_non_json_error_is_not_a_login_failure(tmp_path):
+    async with gateway(tmp_path, lambda _: httpx.Response(502, text='secret')) as client:
+        result = await client.get('/api/track/song/url')
+        assert (result.status_code, result.json()) == (502, {'message': '取流失败：上游不可用'})
+
+
+async def test_stream_http_error_cannot_supply_playback_url_or_replace_session(tmp_path):
+    def respond(request):
+        if request.url.params['quality'] == '320':
+            return httpx.Response(502, json={
+                'fail_process': ['pkg'], 'url': 'https://error.test/ignore',
+            }, headers={'set-cookie': 'token=unexpected; Path=/'})
+        assert request.url.params['quality'] == '128'
+        assert 'cookie' not in request.headers and 'cookie' not in request.url.params
+        return httpx.Response(200, json={'data': [{'url': [
+            'https://bad.test:invalid/', 'file:///invalid', 'https://audio.test/ok',
+        ]}]})
+
+    async with gateway(tmp_path, respond) as client:
+        result = await client.get('/api/track/song/url?quality=320')
+        assert (result.status_code, result.json()) == (200, {'url': 'https://audio.test/ok'})
+        assert not (tmp_path / 'test.json').exists()

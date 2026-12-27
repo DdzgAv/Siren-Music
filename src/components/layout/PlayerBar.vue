@@ -128,19 +128,6 @@ function openKaraoke() {
 
       <button
         class="ctrl"
-        :class="{ 'is-on': player.mode !== 'sequential' }"
-        :title="player.modeLabel"
-        :aria-label="`播放模式：${player.modeLabel}`"
-        @click="player.cycleMode()"
-      >
-        <svg viewBox="0 0 20 20" aria-hidden="true">
-          <circle cx="10" cy="10" r="7" />
-          <circle cx="10" cy="10" r="2.2" />
-        </svg>
-      </button>
-
-      <button
-        class="ctrl"
         :class="{ 'is-on': player.queueOpen }"
         aria-label="播放队列"
         @click="player.toggleQueue()"

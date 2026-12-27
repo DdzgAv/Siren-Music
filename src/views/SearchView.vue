@@ -61,7 +61,6 @@ onBeforeUnmount(() => {
   <section>
     <header class="head">
       <div>
-        <p class="page-label">SEARCH / 在线搜索</p>
         <h1 class="page-title">{{ keyword ? `“${keyword}”` : '在线搜索' }}</h1>
         <p class="page-desc">
           <template v-if="selectedArtist">

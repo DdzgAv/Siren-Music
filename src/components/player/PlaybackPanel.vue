@@ -31,14 +31,14 @@ function onSeek(event: Event) {
     </div>
 
     <h2 class="song-title">
-      <span class="title-bar"></span>
+      <span v-if="practice" class="title-bar"></span>
       <span class="track-name" :title="player.current?.title">{{
         player.current?.title ?? '未在播放'
       }}</span>
     </h2>
     <p class="song-artist">{{ player.current?.artist ?? '' }}</p>
 
-    <div class="progress-row">
+    <div class="progress-row" :class="{ long: player.duration >= 3600 }">
       <span class="time">{{ formatDuration(player.progress) }}</span>
       <input
         class="seek"
@@ -115,6 +115,7 @@ function onSeek(event: Event) {
   cursor: default;
 }
 .cover-frame {
+  align-self: center;
   position: relative;
   width: var(--cover-size, 300px);
   aspect-ratio: 1;
@@ -293,8 +294,24 @@ function onSeek(event: Event) {
   font-size: 12px;
   color: var(--steel);
 }
-.practice .cover-frame {
-  align-self: center;
+.playback-panel:not(.practice) .song-title {
+  justify-content: center;
+}
+.playback-panel:not(.practice) .song-artist {
+  text-align: center;
+}
+.playback-panel:not(.practice) .time {
+  font-variant-numeric: tabular-nums;
+}
+.playback-panel:not(.practice) .time:last-child {
+  text-align: right;
+}
+.playback-panel:not(.practice) .progress-row {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) 26px;
+}
+.playback-panel:not(.practice) .progress-row.long {
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
 }
 .practice .seek {
   border: none;

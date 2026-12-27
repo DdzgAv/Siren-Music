@@ -1,8 +1,15 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { MODE_LABELS, PLAY_MODES } from '@/core/player/queue'
+import PlayModeIcon from './PlayModeIcon.vue'
 import { usePlayerStore } from '@/stores/player'
 import { formatDuration } from '@/utils/format'
 
 const player = usePlayerStore()
+const mode = computed({
+  get: () => player.mode,
+  set: (value) => player.setMode(value),
+})
 </script>
 
 <template>
@@ -11,6 +18,12 @@ const player = usePlayerStore()
       <header class="q-head">
         <span class="q-title">播放队列</span>
         <span class="q-count">{{ player.queue.length }}</span>
+        <label class="q-mode">
+          <PlayModeIcon :mode="mode" />
+          <select v-model="mode" aria-label="播放模式">
+            <option v-for="key in PLAY_MODES" :key="key" :value="key">{{ MODE_LABELS[key] }}</option>
+          </select>
+        </label>
         <button class="q-close" type="button" aria-label="关闭队列" @click="player.toggleQueue()">
           ×
         </button>
@@ -85,8 +98,32 @@ const player = usePlayerStore()
   color: var(--muted);
 }
 
-.q-close {
+.q-mode {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--steel);
+}
+.q-mode svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.q-mode select {
+  padding: 5px 0;
+  font: inherit;
+  font-size: 12px;
+  color: inherit;
+  background: white;
+  border: 0;
+  cursor: pointer;
+}
+.q-close {
   width: 24px;
   height: 24px;
   color: var(--muted);

@@ -120,20 +120,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
 
         <button
           class="rail-btn"
-          :class="{ 'is-on': player.mode !== 'sequential' }"
-          type="button"
-          :title="player.modeLabel"
-          aria-label="播放模式"
-          @click="player.cycleMode()"
-        >
-          <svg viewBox="0 0 20 20" aria-hidden="true">
-            <circle cx="10" cy="10" r="7" />
-            <circle cx="10" cy="10" r="2.2" />
-          </svg>
-        </button>
-
-        <button
-          class="rail-btn"
           :class="{ 'is-on': player.queueOpen }"
           type="button"
           aria-label="播放队列"
@@ -152,7 +138,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
           title="导入 LRC"
           @click="pickFile"
         >
-          <span class="rings" aria-hidden="true"><span></span></span>
+          <svg viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M11 2H4v16h12V7l-5-5Zm0 0v5h5M7 11h6m-6 3h4" />
+          </svg>
         </button>
       </nav>
 
@@ -203,22 +191,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown))
   flex: 1;
   min-height: 0;
   padding: 10px 40px 24px;
-}
-
-.rings {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border: 1px solid var(--ink);
-  border-radius: 50%;
-}
-
-.rings span {
-  width: 9px;
-  height: 9px;
-  border: 1px solid var(--ink);
-  border-radius: 50%;
 }
 
 .lrc-import {

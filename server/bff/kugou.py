@@ -68,13 +68,31 @@ def track(hash_, title, artist, album, duration, format_, album_audio_id, image=
     return result
 
 
+def requires_verification(body):
+    return (
+        any(str(body.get(key)) == '20028' for key in ('errcode', 'error_code'))
+        or any(isinstance(body.get(key), str) and '验证' in body[key] for key in ('error', 'message'))
+    )
+
+
+def requires_entitlement(body):
+    reasons = body.get('fail_process')
+    return isinstance(reasons, list) and ('pkg' in reasons or 'buy' in reasons)
+
+
 def pick_url(body):
     data = body.get('data')
     items = data if isinstance(data, list) else [data]
     for item in [*items, body]:
         urls = as_dict(item).get('url')
         for url in urls if isinstance(urls, list) else [urls]:
-            if isinstance(url, str) and url.strip():
+            if not isinstance(url, str) or not url.strip():
+                continue
+            try:
+                parsed = httpx.URL(url.strip())
+            except httpx.InvalidURL:
+                continue
+            if parsed.scheme in ('http', 'https') and parsed.host:
                 return url.strip()
     return None
 
@@ -99,12 +117,21 @@ class Kugou:
         request = httpx.Request('GET', self.base_url + path, params=query, headers={'accept': 'application/json'})
         try:
             response = await self.client.send(request)
-            response.raise_for_status()
+            # 取流的业务错误也可能由上游包装成 HTTP 错误，不能采用错误响应中的地址或凭据。
+            is_stream = path == '/song/url'
+            if not (is_stream and response.status_code in (401, 403, 502)):
+                response.raise_for_status()
             body = response.json()
             if not isinstance(body, dict):
                 raise UpstreamError
-            # 取流有独立的音质回退和登录错误映射。
-            if path != '/song/url':
+            if is_stream:
+                if requires_verification(body):
+                    raise GatewayError(401, '需要登录酷狗账号（风控校验）')
+                if not response.is_success:
+                    if requires_entitlement(body):
+                        return {'fail_process': body['fail_process']}
+                    raise UpstreamError
+            else:
                 check_business_status(body, path)
             self.session.absorb(response.headers.get_list('set-cookie'))
             return body
@@ -169,23 +196,19 @@ class Kugou:
         return {'tracks': tracks}
 
     async def stream(self, hash_, album_audio_id, quality):
-        async def get_url(rate):
-            return await self.upstream(
+        restricted = False
+        rates = (quality, '128') if quality != '128' else ('128',)
+        for rate in rates:
+            body = await self.upstream(
                 '/song/url', hash=hash_, album_audio_id=album_audio_id, quality=rate,
                 cookie=self.session.as_query(auth_only=True),
             )
-
-        body = await get_url(quality)
-        url = pick_url(body)
-        if not url and quality != '128':
-            body = await get_url('128')
             url = pick_url(body)
-        if url:
-            return {'url': url}
-        code = body.get('errcode') or body.get('error_code')
-        detail = str(body.get('error') or body.get('message') or '')
-        if str(code) == '20028' or '验证' in detail:
-            raise GatewayError(401, '需要登录酷狗账号（风控校验）')
+            if url:
+                return {'url': url}
+            restricted = restricted or requires_entitlement(body)
+        if restricted:
+            raise GatewayError(502, '酷狗未提供播放地址，请在酷狗客户端检查该曲目的播放权益')
         raise GatewayError(502, '上游没有返回播放地址')
 
     async def lyric(self, hash_, album_audio_id, duration, keyword):

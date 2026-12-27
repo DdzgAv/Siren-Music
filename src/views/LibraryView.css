@@ -1,0 +1,296 @@
+.music-page {
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - 76px - 150px);
+}
+
+.restore {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  background: var(--soft);
+}
+
+.restore-text {
+  margin: 0;
+  color: var(--steel);
+  font-size: 12px;
+}
+
+.tabs {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+}
+
+.tab {
+  position: relative;
+  padding: 2px 0 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  transition: color 0.12s ease;
+}
+
+.tab:hover,
+.tab.is-active {
+  color: var(--ink);
+}
+
+.tab.is-active::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 2px;
+  background: var(--ink);
+}
+
+.subtabs-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.subtabs {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 8px 0 6px;
+}
+
+.subtab {
+  color: var(--muted);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.subtab.is-active {
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.new-playlist {
+  margin-left: auto;
+}
+
+.new-btn {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.new-btn:hover {
+  color: var(--ink);
+}
+
+.new-input {
+  width: 180px;
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--ink);
+  outline: 0;
+  font-size: 11px;
+}
+
+.playlist-layout.is-blank {
+  display: block;
+}
+
+.playlist-layout {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 36px;
+  flex: 1;
+  min-height: 0;
+}
+
+.playlist-side {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 0;
+}
+
+.pl-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px;
+  text-align: left;
+  transition: background 0.12s ease;
+}
+
+.pl-item:hover {
+  background: var(--soft);
+}
+
+.pl-item.is-active {
+  background: #eef1f4;
+}
+
+.pl-cover {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  flex: 0 0 auto;
+  border: 1px solid var(--line);
+  background: var(--soft);
+  font-family: var(--font-display);
+  font-size: 18px;
+}
+
+.pl-cover.liked {
+  color: var(--accent);
+  font-size: 22px;
+}
+
+.pl-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.pl-name {
+  overflow: hidden;
+  font-size: 13px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pl-count {
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.pl-empty {
+  margin: 0;
+  padding: 10px 6px;
+  color: #9ca3af;
+  font-size: 11px;
+}
+
+.pl-empty--main {
+  padding: 32px 0;
+}
+
+.canvas {
+  position: relative;
+  min-height: 560px;
+  height: 100%;
+}
+
+.canvas--full {
+  margin-top: 20px;
+  min-height: 560px;
+}
+
+.playlist-main {
+  min-width: 0;
+  padding-top: 4px;
+}
+
+.pl-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  padding-bottom: 16px;
+}
+
+.pl-head--block {
+  padding-top: 20px;
+}
+
+.pl-title {
+  margin: 6px 0 2px;
+  font-size: 24px;
+  line-height: 1.2;
+}
+
+.pl-sub {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.pl-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.pl-actions .btn {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 11px;
+}
+
+.import-wrap {
+  position: relative;
+}
+
+.import-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 20;
+  min-width: 150px;
+  border: 1px solid var(--line);
+  background: #fff;
+  box-shadow: 0 10px 28px rgb(17 24 39 / 12%);
+}
+
+.import-menu button {
+  display: block;
+  width: 100%;
+  padding: 10px 12px;
+  font-size: 12px;
+  text-align: left;
+}
+
+.import-menu button:hover {
+  background: var(--soft);
+}
+
+.btn:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.btn:disabled:hover {
+  background: var(--ink);
+  color: #fff;
+}
+
+.tab-panel {
+  min-width: 0;
+}
+
+.page-zoom-enter-active,
+.page-zoom-leave-active {
+  transition:
+    opacity 0.24s ease,
+    transform 0.3s cubic-bezier(0.22, 0.61, 0.36, 1),
+    filter 0.3s ease;
+}
+
+.page-zoom-enter-from {
+  opacity: 0;
+  filter: blur(10px);
+  transform: scale(0.965);
+}
+
+.page-zoom-leave-to {
+  opacity: 0;
+  filter: blur(10px);
+  transform: scale(1.035);
+}

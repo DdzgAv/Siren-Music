@@ -5,6 +5,7 @@ import { buildTrackId, getExtension, isSupportedAudio, stripExtension } from './
 import { indexedPath, rememberFile } from './file-index'
 import { rememberStandalone } from './standalone'
 import { rememberRoot } from './roots'
+import { audioSpecs } from './quality'
 
 const PARSE_CONCURRENCY = 4
 
@@ -91,6 +92,7 @@ export async function scanLocalDirectory(
           format: getExtension(item.handle.name),
           coverUrl: meta.coverUrl,
           fileSize: file.size,
+          meta: audioSpecs(meta),
         }
       } catch {
         // 单个文件失败（权限/损坏）不拖垮整次扫描
@@ -138,6 +140,7 @@ export async function scanFiles(
       format: getExtension(file.name),
       coverUrl: meta.coverUrl,
       fileSize: file.size,
+      meta: audioSpecs(meta),
     })
 
     onProgress?.({ total: input.length, parsed: tracks.length, current: file.name })

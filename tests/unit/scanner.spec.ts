@@ -61,6 +61,7 @@ describe('scanLocalDirectory', () => {
     expect(tracks[0]?.format).toBe('wav')
     expect(tracks[0]?.artist).toBe('未知艺术家')
     expect(tracks[0]?.duration).toBeGreaterThan(0.8)
+    expect(tracks[0]?.meta).toMatchObject({ sampleRate: 8000, bitsPerSample: 16 })
     expect(onProgress).toHaveBeenCalled()
   })
 
