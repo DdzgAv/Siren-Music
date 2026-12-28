@@ -1,12 +1,14 @@
 import base64
 import secrets
 import time
+from typing import Annotated
 
 import httpx
 import qrcode
-from fastapi import APIRouter, Request, Response
+from fastapi import APIRouter, Query, Request, Response
 from qrcode.image.svg import SvgPathImage
 
+from . import api_docs as docs, schemas
 from .bilibili import HEADERS
 from .bilibili_sessions import BiliSessions, Login
 from .kugou import GatewayError
@@ -16,7 +18,8 @@ COOKIE = 'wmp_bili'
 # 浏览器标识可滚动续期，平台凭据的到期时间不随之改变。
 COOKIE_WINDOW = 400 * 86400
 PASSPORT = 'https://passport.bilibili.com/x/passport-login/web/qrcode/'
-router = APIRouter(prefix=PREFIX)
+router = APIRouter(prefix=PREFIX, tags=[docs.BILI_ACCOUNT],
+                   responses=docs.errors({503: '无法读取、保存或清理本机登录记录'}))
 
 
 def accounts(request: Request) -> BiliSessions:
@@ -63,8 +66,10 @@ def renew_cookie(request: Request, response: Response, token: str, login: Login)
     set_token(request, response, token, max(0, seconds))
 
 
-@router.get('/session')
+@router.get('/session', summary='查询 B 站登录状态', response_model=schemas.BiliSession,
+            response_description='当前浏览器的登录状态')
 async def status(request: Request, response: Response):
+    """检查当前浏览器会话。选择保持登录时续期浏览器标识，平台授权到期后需重新扫码。"""
     login = current(request)
     if not login or not login.session:
         return {'loggedIn': False}
@@ -74,8 +79,12 @@ async def status(request: Request, response: Response):
     return {'loggedIn': True}
 
 
-@router.post('/qr')
+@router.post('/qr', summary='请求 B 站登录二维码', openapi_extra=docs.VIDEO_POST,
+             response_model=schemas.BiliQrImage | schemas.BiliAlreadyLoggedIn,
+             response_description='二维码图片或已登录标记',
+             responses=docs.errors({403: '缺少播放器请求标记', 502: '二维码服务异常'}))
 async def qr(request: Request, response: Response):
+    """二维码有效期 180 秒。已登录时只返回 loggedIn=true，保留已有会话。"""
     require_local(request)
     # 其他标签页可能已经完成扫码，避免旧页面重新申请二维码时清除有效登录。
     existing = await status(request, response)
@@ -95,9 +104,13 @@ async def qr(request: Request, response: Response):
     return {'image': 'data:image/svg+xml;base64,' + base64.b64encode(svg).decode('ascii')}
 
 
-@router.post('/poll')
-async def poll(request: Request, response: Response, remember: bool = False):
+@router.post('/poll', summary='轮询 B 站扫码状态', openapi_extra=docs.VIDEO_POST,
+             response_model=schemas.BiliPollResponse, response_description='本次扫码进度',
+             responses=docs.errors({400: '保持登录参数无效', 403: '缺少播放器请求标记', 502: '扫码确认失败'}))
+async def poll(request: Request, response: Response, params: Annotated[schemas.BiliPollQuery, Query()]):
+    """使用申请二维码的浏览器轮询。未保持登录时临时会话最长 24 小时，保持登录时遵循平台期限。"""
     require_local(request)
+    remember = params.remember
     login = current(request)
     if not login:
         return {'status': 'expired'}
@@ -131,8 +144,11 @@ async def poll(request: Request, response: Response, remember: bool = False):
     return {'status': 'expired'}
 
 
-@router.post('/logout')
+@router.post('/logout', summary='退出 B 站登录', openapi_extra=docs.VIDEO_POST,
+             response_model=schemas.BiliSession, response_description='退出后 loggedIn 为 false',
+             responses=docs.errors({403: '缺少播放器请求标记'}))
 async def logout(request: Request, response: Response):
+    """清除当前浏览器关联的本机会话，不影响其他浏览器或酷狗会话。"""
     require_local(request)
     forget(request)
     response.delete_cookie(COOKIE, path=PREFIX)

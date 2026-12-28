@@ -8,7 +8,9 @@ from tempfile import TemporaryDirectory
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
+from starlette.requests import ClientDisconnect
 
+from . import api_docs as docs
 from .config import SERVER_DIR
 from .kugou import GatewayError
 
@@ -52,16 +54,45 @@ async def separate(request: Request, source: Path, target: Path):
         raise GatewayError(500, 'Demucs 分离失败，请检查模型和可用内存')
 
 
-BINARY = {'schema': {'type': 'string', 'format': 'binary'}}
+async def save_upload(request: Request, source: Path):
+    size = 0
+    try:
+        with source.open('wb') as dest:
+            async for chunk in request.stream():
+                size += len(chunk)
+                if size > MAX_SIZE:
+                    raise GatewayError(413, '音频超过 128 MB')
+                if chunk:
+                    await asyncio.to_thread(dest.write, chunk)
+    except ClientDisconnect:
+        raise GatewayError(499, '已取消伴奏分离') from None
+    if not size:
+        raise GatewayError(400, '本地音频为空')
 
 
 @router.post(
-    '/separate', response_class=FileResponse,
+    '/separate', tags=[docs.KARAOKE], response_class=FileResponse,
     summary='使用本机 Demucs 分离用户导入的歌曲',
-    openapi_extra={'requestBody': {'required': True, 'content': {'application/octet-stream': BINARY}}},
-    responses={200: {'description': '立体声伴奏', 'content': {'audio/wav': BINARY}}},
+    openapi_extra={
+        'parameters': [{'in': 'header', 'name': 'Origin', 'required': True,
+                        'description': '浏览器自动发送，必须来自 localhost 或 127.0.0.1',
+                        'schema': {'type': 'string', 'example': 'http://localhost:8080'}}],
+        'requestBody': {'required': True, 'description': '原始音频字节，不使用表单或 JSON',
+                        'content': {'application/octet-stream': docs.BINARY}},
+    },
+    responses={
+        200: {'description': '44.1 kHz 双声道 PCM16 伴奏', 'content': {'audio/wav': docs.BINARY}},
+        **docs.errors({
+            400: '音频为空', 403: '主机或来源不是本机', 409: '已有任务正在分离', 413: '音频超过 128 MiB',
+            415: '请求类型错误', 422: '音频无法解码或格式、时长、声道或采样率不支持',
+            500: '模型分离失败', 503: '本机环境或模型未就绪', 504: '分离超过 30 分钟',
+        }),
+    },
 )
 async def accompaniment(request: Request):
+    """仅接受 10 分钟以内的单声道或双声道 WAV、MP3、FLAC，最大 128 MiB。
+    每个进程同时处理一个任务。客户端断开连接时取消任务并清理临时文件。
+    """
     if (request.url.hostname not in ('localhost', '127.0.0.1')
             or not LOCAL_ORIGIN.fullmatch(request.headers.get('origin', ''))):
         raise GatewayError(403, '只允许本机播放器分离伴奏')
@@ -75,16 +106,7 @@ async def accompaniment(request: Request):
         source = Path(directory.name) / 'input'
         target = source.with_name('backing.wav')
         try:
-            size = 0
-            with source.open('wb') as dest:
-                async for chunk in request.stream():
-                    size += len(chunk)
-                    if size > MAX_SIZE:
-                        raise GatewayError(413, '音频超过 128 MB')
-                    if chunk:
-                        await asyncio.to_thread(dest.write, chunk)
-            if not size:
-                raise GatewayError(400, '本地音频为空')
+            await save_upload(request, source)
             await separate(request, source, target)
             source.unlink()
             return FileResponse(target, media_type='audio/wav',

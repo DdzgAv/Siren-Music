@@ -4,20 +4,24 @@ from urllib.parse import urlsplit
 import httpx
 from fastapi import APIRouter, Request
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
 
+from . import api_docs as docs
 from .bilibili import HEADERS, VIDEO_ID
 from .bilibili_account import PREFIX, current, forget, require_local
 from .kugou import GatewayError
+from .schemas import VideoPart
 
 router = APIRouter(prefix=PREFIX)
 PLAY_URL = 'https://api.bilibili.com/x/player/wbi/playurl'
 
 
-class VideoPart(BaseModel):
-    id: str
-    cid: str
-    quality: int | None = None
+VIDEO_HEADERS = {
+    'Content-Length': {'description': '文件字节数', 'schema': {'type': 'integer'}},
+    'X-Video-Width': {'description': '实际宽度（像素）', 'schema': {'type': 'integer'}},
+    'X-Video-Height': {'description': '实际高度（像素）', 'schema': {'type': 'integer'}},
+    'X-Video-Quality': {'description': '实际选中的画质编号', 'schema': {'type': 'integer'}},
+    'X-Video-Options': {'description': '可用画质编号，按降序以逗号分隔', 'schema': {'type': 'string'}},
+}
 
 
 def select_track(data, requested):
@@ -102,10 +106,20 @@ async def open_video(request: Request, part: VideoPart):
     })
 
 
-@router.post('/file', response_class=StreamingResponse, responses={
-    200: {'content': {'video/mp4': {}}},
-})
+@router.post(
+    '/file', tags=[docs.VIDEO], summary='获取授权的 B 站纯画面视频',
+    response_class=StreamingResponse, openapi_extra=docs.VIDEO_POST,
+    responses={
+        200: {'description': '无音轨的 H.264 MP4 文件', 'content': {'video/mp4': docs.BINARY},
+              'headers': VIDEO_HEADERS},
+        **docs.errors({
+            400: '请求体或视频编号无效', 401: 'B 站登录已过期', 403: '缺少播放器标记或无可用视频轨',
+            409: '指定画质不可用', 413: '视频超过 512 MiB', 502: '文件获取失败', 503: '本机会话读写失败',
+        }),
+    },
+)
 async def video_file(request: Request, part: VideoPart):
+    """按账号权限选择常规画质，最高 1080P。请求体使用解析所得标识，不接受媒体地址。"""
     require_local(request)
     try:
         return await open_video(request, part)
