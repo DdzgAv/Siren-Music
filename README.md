@@ -1,156 +1,137 @@
-# Siren Music · 多音源音乐播放器
+# Siren Music
 
-基于 Web 的音乐播放器，毕业设计项目。本地文件夹为主音源，在线音源通过自建网关接入，支持视频时间轴同步。
+**把本地文件夹和在线歌曲放进同一条播放队列。**
 
-**当前已支持 M12 本地 K 歌、AI 伴奏与录后混音**（首页队列网格、拖拽合并歌单、歌单页集中管理、收藏歌曲/歌单；曲库/队列/进度可恢复；在线源已通）。
+Siren Music 是一个用 Vue 3、TypeScript 和 FastAPI 构建的浏览器音乐播放器，也是一个多源音乐播放系统毕业设计。选一个音乐文件夹就能开始听歌。接入在线服务后，可以把搜索到的歌曲排在本地曲目之后，沿用同一套播放控制、歌词视图和收藏功能。
 
-## 快速开始
+[功能截图](#功能截图) · [技术架构](#技术架构) · [本地部署](#本地部署) · [开发与测试](#开发与测试)
 
-完整服务由酷狗 API、FastAPI BFF 和前端组成。安装 [uv](https://docs.astral.sh/uv/getting-started/installation/) 后执行：
+![Siren Music 首页，当前队列以专辑封面网格展示，底部为悬浮播放条](docs/readme/home.png)
+
+在首页点击封面切歌，或把一张封面拖到另一张上创建歌单。打开播放队列可以切换顺序、列表循环、单曲循环和随机播放。刷新页面后，播放器会恢复队列和上次的播放位置。
+
+## 功能截图
+
+| 本地曲库 | 同步歌词 |
+| --- | --- |
+| [![按目录、专辑或歌手浏览本地歌曲](docs/readme/library.png)](docs/readme/library.png) | [![播放详情页的封面、进度与高亮歌词](docs/readme/lyrics.png)](docs/readme/lyrics.png) |
+| 递归扫描 WAV、MP3、FLAC，按目录、专辑或歌手浏览。刷新时合并新增和更新的曲目。 | 自动读取同名 LRC，也可手动导入。拖动进度条时，歌词跟随音频定位。 |
+
+| 视频曲绘 | K 歌与录音 |
+| --- | --- |
+| [![选择本地视频或 B 站视频，设置音频插入点和视频起点](docs/readme/video.png)](docs/readme/video.png) | [![K 歌页的原唱与伴奏切换、歌词、麦克风和录音控制](docs/readme/karaoke.png)](docs/readme/karaoke.png) |
+| 选择本地视频或输入 B 站链接，分别设置歌曲插入点和视频起点。视频静音，画面跟随歌曲暂停和跳转。 | 选择原唱或伴奏跟唱，录完后调节人声、伴奏、混响和延迟，可导出立体声 WAV。 |
+
+截图取自实际界面，使用虚构曲目、示例歌词和自制封面。点击图片可查看原图。
+
+## 技术架构
+
+本地播放由浏览器完成。在线搜索、歌词和播放地址由 FastAPI 网关获取，浏览器使用返回的地址播放。在线服务不可用时，已授权的本地曲库仍可使用。
+
+```mermaid
+flowchart TD
+    UI["Vue 3 · Pinia"] --> Player["播放状态机与队列"]
+    Player --> Source["MusicSource 音源接口"]
+    Source --> Local["本地音源"]
+    Source --> Online["在线音源"]
+    Local --> Files["浏览器授权的文件与目录"]
+    UI --> Storage["IndexedDB · localStorage"]
+    Online -->|/api| API["FastAPI · 8787"]
+    API --> KG["KuGouMusicApi · 3000"]
+    UI -->|视频解析与授权| API
+    API --> Video["B 站视频服务"]
+    UI -->|本机伴奏分离| API
+    API --> Model["可选的本机 Demucs"]
+```
+
+- **播放核心** · [状态机与队列](src/core/player/) 独立于 Vue 和 DOM。[音源实现](src/sources/) 通过同一套接口提供曲目信息和播放地址。
+- **浏览器能力** · [适配器](src/adapters/) 封装文件访问、音视频和麦克风。[存储服务](src/services/) 在当前浏览器中保存曲库快照、队列、进度和录音。清除站点数据前请导出重要作品。
+- **在线网关** · [FastAPI](server/bff/) 管理上游会话、歌词缓存、取流回退和错误响应。酷狗与 B 站登录状态相互独立。在线内容的可用性取决于平台和账号权限。
+
+更多细节见[架构说明](docs/architecture.md)和 [API 接口契约](docs/API接口契约.md)。
+
+## 本地部署
+
+| 使用场景 | 需要的服务 | 准备工作 |
+| --- | --- | --- |
+| 本地曲库、歌单、LRC 和本地视频 | 前端 8080 | Git、Node.js、pnpm、桌面 Chrome 或 Edge |
+| 在线搜索、歌词、扫码登录与播放 | 前端 8080、FastAPI 8787、KuGouMusicApi 3000 | 另装 [uv](https://docs.astral.sh/uv/getting-started/installation/)，由它准备 Python 3.12 和网关依赖 |
+| 本地 AI 伴奏 | 前端 8080、FastAPI 8787、本机 Demucs | 另下载模型，无需酷狗服务 |
+
+以下命令以 macOS 为例。项目使用 [pnpm 12.15.0](package.json)，本次验证环境为 Node.js 26。建议使用同版本工具和桌面版 Chrome。启动脚本依赖 Bash、`curl`、`lsof` 和 `ps`。
+
+### 1. 获取源码
 
 ```bash
-pnpm install
-pnpm start:all
+git clone https://github.com/DdzgAv/Siren-Music.git
+cd Siren-Music
+pnpm install --frozen-lockfile
 ```
 
-然后打开 **http://localhost:8080**。
+接下来按需要选择一种启动方式。后续命令均从 `Siren-Music` 根目录执行。
+
+### 2A. 只播放本地音乐
 
 ```bash
-pnpm status:all   # 看三个服务是否在跑
-pnpm stop:all     # 仅停止本项目可核验的托管服务
+VITE_ENABLE_ONLINE=false pnpm dev
 ```
 
-> 如果只想跑本地曲库（不要在线音源）：`pnpm dev`。
-> 服务日志在 `.run/`，端口分别是 3000 / 8787 / 8080。uv 会准备 Python 环境并按 `server/uv.lock` 安装依赖。
-> `pnpm status:all` 区分本项目托管、端口占用但未托管和未监听。新版只管理由本工作区 `pnpm start:all` 启动并成功登记的服务。旧 PID、手动启动及端口冲突均不接管。要切换旧服务，请在原启动终端确认归属后用 Ctrl+C 停止。
+打开 [localhost:8080](http://localhost:8080)，进入「本地管理 → 导入」，选择音乐文件夹或单个文件。扫描完成后，点击歌曲试听。浏览器再次要求授权时，点击「恢复访问」。
 
-## K 歌与本地 AI 伴奏
+此模式无需 Python、在线账号或模型。要改用完整模式，先在该终端按 `Ctrl+C`，以便重新读取前端环境变量。
 
-### 共享伴唱（只保存混音）
+### 2B. 启用在线音源
 
-1. 在桌面 Chrome 或 Edge 的普通窗口打开 [共享伴唱](http://localhost:8080/karaoke/live)，也可以点「K 歌 → 共享伴唱」。没有选歌时点底栏麦克风直接进入。
-2. 点「打开授权音源页」，选择本人创作或有权处理的音频。也可以回到伴唱台使用当前已导入的本地歌曲。默认在浏览器实时削弱立体声中心人声，可调消音强度。单声道或原唱残留明显时，可在选文件前勾选本机 Demucs 预处理，安装步骤见下文。
-3. 回到伴唱台点「共享标签页音频」，只选刚刚打开的「Siren Music 授权音源」，勾选同时分享标签页音频。不要选择整个屏幕或窗口。每次需要重新授权。
-4. 戴上耳机，开启麦克风并开始录音。按下方第 3、4 步提交并调音。停止共享会结束录音和麦克风。共享模式只保存混音，离开后释放临时音轨。
-
-### 普通 K 歌和可选 Demucs 安装
-
-首次使用在项目根目录执行 `pnpm demucs:setup`。uv 会在 `server/separator/.venv` 安装 Python 3.12、PyTorch 和 [Demucs](https://github.com/facebookresearch/demucs)，下载约 80 MiB 的 HTDemucs 权重到 `.run/demucs` 并校验。首次安装需要网络，模型就绪后可离线分离。普通播放和估算伴奏不需要模型。
-
-只使用本地音乐时，用两个终端分别启动 `pnpm server` 和 `pnpm dev`。使用现有完整服务时无需重复启动。打开 [localhost:8080](http://localhost:8080)，本地分离服务固定连接 127.0.0.1 的 8787 端口。
-
-**酷狗在线歌曲**。选中酷狗歌曲进入 K 歌，点击「关联本地音频并生成伴奏」，选择同版本、已获授权的 WAV、MP3 或 FLAC。文件限 128 MiB、10 分钟，已知时长时允许与曲目相差最多 2 秒。系统只将选中的文件送往本机 Demucs。生成后自动切换到 AI 伴奏，保留播放进度。若想从头唱，先拖到开头。
-
-同一浏览器、同一站点再次进入该曲目的 K 歌页时，自动加载本机伴奏。原唱仍需在线取流。更换版本时先点「解除关联」，这会删除该曲目的伴奏缓存，已保存的录音不受影响。演唱和录后调音见下面第 3、4 步。
-
-**本地歌曲与录音**
-
-1. 导入并播放本地 WAV、MP3 或 FLAC，进入 K 歌。支持常用采样率的单声道和立体声，限 128 MiB、10 分钟以内。
-2. 开启麦克风，点「开始录音」。左侧「原唱」能听到原歌手，「伴奏」会削弱原唱。想在演唱前使用 AI 伴奏，可点「Demucs · 预先生成 AI 伴奏」并等待本机分离。手动生成的完整伴奏会缓存在浏览器。
-3. 右侧点「确认提交」，在弹窗中选择「结束并提交」或「继续演唱」。歌曲自然结束直接进入调音。即使全程听原唱，作品也优先使用已加载的伴奏。没有现成伴奏时，系统自动将授权音乐片段交给本机 Demucs，临时伴奏不入库。服务不可用时改用声道消音，可能残留原唱。未关联的跨域歌曲仅录人声。
-4. 调音页自动保存初版。点「试听混音」，拖动人声、背景伴奏、混响和延迟。「保存作品」更新「我的录音」中的这一首。「导出 WAV」同时更新作品并下载双声道 16 位 WAV 文件。
-
-新录音只保存混音，离开调音页后释放临时分轨。旧版已保存分轨的作品仍可在「我的录音」里调音。清理站点数据可能丢失作品，请下载重要文件备份。删除伴奏缓存不影响已录作品。
-
-## 脚本
-
-| 命令 | 作用 |
-|---|---|
-| `pnpm start:all` | 一键启动酷狗 API + BFF + 前端 |
-| `pnpm stop:all` | 仅停止身份核验通过的托管服务 |
-| `pnpm status:all` | 查看端口与 BFF 健康状态 |
-| `pnpm dev` | 只启动前端（8080） |
-| `pnpm build` | 类型检查 + 生产构建 |
-| `pnpm preview` | 预览构建产物 |
-| `pnpm typecheck` | vue-tsc |
-| `pnpm test` | Vitest 单测 |
-| `pnpm lint` | ESLint |
-| `pnpm format` | Prettier |
-| `pnpm server` | 启动 FastAPI BFF（:8787，在线音源用） |
-| `pnpm test:server` | 运行 FastAPI 接口测试 |
-| `pnpm server:node` | 回退运行旧 Node.js BFF（先停止 FastAPI） |
-
-## 在线音源
-
-在线搜索需要 KuGouMusicApi 和 FastAPI BFF。`pnpm start:all` 会自动拉起它们。FastAPI 的接口文档位于 `http://127.0.0.1:8787/api/docs`，配置可参考 `server/.env.example`。本地音频仍由浏览器授权后读取。
-
-第一次使用需要准备 KuGouMusicApi：
+首次运行时，把独立上游 [KuGouMusicApi](https://github.com/MakcRe/KuGouMusicApi) 放在项目旁边。以下示例固定到本项目联调使用的 `v1.6.3`。已有该目录时，可直接复用，保留原配置。
 
 ```bash
-git clone https://github.com/MakcRe/KuGouMusicApi.git ~/Desktop/KuGouMusicApi
-cd ~/Desktop/KuGouMusicApi
-pnpm install --prod
-cp .env.example .env
-# 编辑 .env：platform=lite，并填固定的 GUID / DEV / MAC / WEBGL
+git clone --branch v1.6.3 --depth 1 https://github.com/MakcRe/KuGouMusicApi.git ../KuGouMusicApi
+pnpm --dir ../KuGouMusicApi install --prod
+cp -n ../KuGouMusicApi/.env.example ../KuGouMusicApi/.env
 ```
 
-如果 KuGouMusicApi 不在 `~/Desktop/KuGouMusicApi`，用：
+在 `../KuGouMusicApi/.env` 中设置 `platform='lite'`，端口使用 `3000`。建议按上游示例固定设备标识。网关的默认配置见 [server/.env.example](server/.env.example)。请勿提交本机的 `.env`、会话文件或运行日志。
 
 ```bash
-KUGOU_API_DIR=/你的路径/KuGouMusicApi pnpm start:all
+KUGOU_API_DIR="$(cd ../KuGouMusicApi && pwd)" pnpm start:all
+pnpm status:all
 ```
 
-设备标识建议固定，否则扫码登录容易失败：
+如果上游已位于默认的 `~/Desktop/KuGouMusicApi`，直接执行 `pnpm start:all` 即可。今后从其他路径启动时，仍需指定 `KUGOU_API_DIR`。
 
-```ini
-platform='lite'
-KUGOU_API_GUID='3f2e8a9c-1b2d-4c5e-8f90-123456789abc'
-KUGOU_API_DEV='a1b2c3d4e5'
-KUGOU_API_MAC='AA:BB:CC:DD:EE:FF'
-KUGOU_API_WEBGL='9655615838832711846'
+1. 打开 [播放器](http://localhost:8080)，在顶部搜索框输入关键词，按回车查看歌曲和歌手。部分曲目需要扫码登录或相应播放权益。
+2. 打开 [代理健康检查](http://localhost:8080/api/health)。`ok: true` 表示网关能访问酷狗上游，`loggedIn` 单独表示登录状态。
+3. 访问 [FastAPI 交互文档](http://127.0.0.1:8787/api/docs) 查看接口。若直连正常而代理失败，检查前端端口和 [Vite 代理配置](vite.config.ts)。
+
+> 网关按本机单用户场景设计。请在可信网络中运行，避免将开发服务器或带登录态的网关直接暴露到公网。
+
+### 3. 可选的本机 AI 伴奏
+
+普通播放和实时削弱原唱无需安装模型。需要预先分离伴奏时，执行以下命令安装独立的 Python 环境、PyTorch 和 HTDemucs 权重。
+
+```bash
+pnpm demucs:setup
 ```
 
-- 顶部 SEARCH 输入关键词回车 → 在线结果页（歌手圆圈 + 歌曲分页）
-- 未登录只能搜索；播放需要点「登录酷狗」扫码（酷狗风控）
-- 取流默认 128k（320k/无损需要 VIP，会自动回退）
-- 登录态持久化在 `server/.session.json`（已 gitignore），重启 BFF 不用重扫
-- 在线歌曲的歌词由 BFF 代理酷狗歌词接口，自动加载
-- 搜索返回歌手列表，点圆圈选中歌手并加载其歌曲；歌曲支持「加载更多」
-- 不想启用在线源：`VITE_ENABLE_ONLINE=false pnpm dev`
+完整模式下可直接使用。若只处理本地文件，在两个终端分别运行 `pnpm server` 和 `pnpm dev`。仅选择本人创作或获授权的音频，文件最大 128 MiB、时长不超过 10 分钟。分离请求只发往本机回环地址。详细步骤见 [K 歌、共享伴唱与录后调音](docs/karaoke.md)。
 
-## 目录
+### 停止服务与排查
 
-```
-src/
-├── core/        播放器与音源抽象（与框架无关）
-├── sources/     音源实现（local / http）
-├── adapters/    浏览器能力封装（fs / audio / video）
-├── services/    元数据、存储等
-├── stores/      Pinia
-├── components/  布局与通用组件
-├── views/       页面
-├── styles/      设计令牌与全局样式
-└── utils/       纯函数
-server/bff/      FastAPI 路由、酷狗适配与会话存储
-server/tests/    FastAPI 接口测试
-tests/unit/      Vitest
-docs/            需求、架构、任务卡
+- **一键启动的服务** · 执行 `pnpm stop:all`。脚本只停止能核验归属的托管进程。手动启动的服务在对应终端按 `Ctrl+C`。
+- **端口被占用** · `pnpm status:all` 显示“未托管”时，先核实进程归属。一键启动会跳过已占用的端口。只运行前端时可用 `pnpm dev --port 8081`。
+- **启动失败** · 查看 `.run/vite.log`、`.run/bff.log` 和 `.run/kugou-api.log`。更换浏览器或端口后，原站点的本地曲库和录音不会自动迁移。
+
+## 开发与测试
+
+```bash
+pnpm typecheck
+pnpm test
+pnpm lint
+pnpm build
+pnpm test:server
+node --test scripts/services.test.mjs
 ```
 
-## 环境要求
+前端使用 Vitest，网关使用 pytest 和模拟上游。服务管理测试使用临时目录与随机端口。构建产物位于 `dist/`，可用 `pnpm preview` 预览。部署静态站点时需为前端路由配置回退，在线功能还需单独配置 `/api` 反向代理。
 
-- Node 20+
-- pnpm
-- uv 和 Python 3.12+（启动在线网关时需要，uv 可准备 Python）
-- Chrome / Edge（Safari、Firefox 不支持目录句柄）
-- TypeScript 固定 5.9.x（vue-tsc 暂不兼容 TS 7）
-
-## 文档
-
-- [需求文档](需求文档.md)
-- [架构说明](docs/architecture.md)
-- [任务卡](docs/tasks/README.md)
-- [论文规范](docs/论文规范.md)
-- [AGENTS.md](AGENTS.md)（给 Codex 的说明书）
-
-## 状态
-
-| 里程碑 | 内容 | 状态 |
-|---|---|---|
-| M1 | 骨架：路由、布局、空状态、音源接口、测试 | ✅ |
-| M2 | 本地曲库：选目录、扫描、元数据、列表 | ✅ |
-| M3 | 播放器：状态机、队列、进度 | ✅ |
-| M5 | 歌词 | ✅ |
-| M6 | 视频时间轴同步 | ✅ |
-| M7 | 在线音源（BFF） | ✅ |
-| M8 | 测试与部署 | ⬜ |
+[需求文档](需求文档.md) · [架构说明](docs/architecture.md) · [开发任务](docs/tasks/) · [已知问题](已知问题.md)
