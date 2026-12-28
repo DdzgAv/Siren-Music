@@ -75,7 +75,7 @@ describe('授权音源标签页', () => {
       if (reason === 'missing-audio') display.getAudioTracks.mockReturnValue([])
       if (reason === 'stopped') audio.readyState = 'ended'
       await expect(start()).rejects.toThrow(
-        reason === 'missing-audio' || reason === 'stopped' ? '音频' : '标签页',
+        reason === 'missing-audio' || reason === 'stopped' ? '音频' : 'Siren Music 授权音源',
       )
       expect(video.stop).toHaveBeenCalledOnce()
       expect(audio.stop).toHaveBeenCalledOnce()

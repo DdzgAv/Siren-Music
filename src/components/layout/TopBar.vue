@@ -26,6 +26,7 @@ function onSearch(event: KeyboardEvent) {
       <span class="corner br"></span>
       <img class="logo-mark" :src="brandM" alt="" />
     </button>
+    <span class="brand-name">Siren Music</span>
 
     <label v-if="onlineEnabled" class="search">
       <span class="sc sc-tl"></span>
@@ -51,6 +52,14 @@ function onSearch(event: KeyboardEvent) {
   padding: 0 28px;
   background: rgb(255 255 255 / 92%);
   backdrop-filter: blur(10px);
+}
+
+.brand-name {
+  flex: none;
+  margin-left: -8px;
+  color: var(--ink);
+  font: 700 19px/1 var(--font-display);
+  letter-spacing: 0.035em;
 }
 
 .logo-frame {

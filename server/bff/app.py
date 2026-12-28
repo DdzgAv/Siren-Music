@@ -181,7 +181,7 @@ def create_app(settings: Settings | None = None, *, transport: httpx.AsyncBaseTr
                 yield
 
     app = FastAPI(
-        title='Hydrogen 音源网关', lifespan=lifespan, redirect_slashes=False,
+        title='Siren Music 音源网关', lifespan=lifespan, redirect_slashes=False,
         docs_url='/api/docs', openapi_url='/api/openapi.json', redoc_url=None,
     )
     app.state.separation_lock = asyncio.Lock()

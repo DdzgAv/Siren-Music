@@ -136,7 +136,7 @@ function leave() {
   send('closed')
 }
 onMounted(() => {
-  document.title = 'Hydrogen 授权音源'
+  document.title = 'Siren Music 授权音源'
   if (!host || !/^[a-f0-9-]{36}$/.test(id)) {
     error.value = '请从「共享伴唱」重新打开此页'
     return
@@ -160,7 +160,7 @@ onBeforeUnmount(() => {
 
 <template>
   <main>
-    <span class="page-label">Hydrogen / Source</span>
+    <span class="page-label">Siren Music / Source</span>
     <h1 class="page-title">授权音源</h1>
     <section class="panel">
       <h2 class="panel-title">{{ title || (loading ? '本机 Demucs 正在分离…' : '选择一首歌') }}</h2>

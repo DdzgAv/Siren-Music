@@ -285,3 +285,42 @@ async def test_stream_http_error_cannot_supply_playback_url_or_replace_session(t
         result = await client.get('/api/track/song/url?quality=320')
         assert (result.status_code, result.json()) == (200, {'url': 'https://audio.test/ok'})
         assert not (tmp_path / 'test.json').exists()
+
+
+@pytest.mark.parametrize('body, expected', [
+    ({'status': 404, 'errcode': 404, 'candidates': []}, 404),
+    ({'status': '404', 'errcode': '404', 'error_code': 0, 'candidates': []}, 404),
+    ({'status': 400, 'errcode': 400, 'candidates': []}, 502),
+    ({'status': 404, 'errcode': 404}, 502),
+    ({'status': 404, 'errcode': 404, 'candidates': None}, 502),
+    ({'status': 404, 'errcode': 404, 'candidates': [{'id': 1, 'accesskey': 'a'}]}, 502),
+    ({'status': 404, 'errcode': 0, 'candidates': []}, 502),
+    ({'status': 404, 'errcode': 404, 'error_code': 5, 'candidates': []}, 502),
+    ({'status': 404, 'errcode': 404, 'success': False, 'candidates': []}, 502),
+])
+async def test_lyric_candidate_not_found_is_narrow(tmp_path, body, expected):
+    def respond(request):
+        assert request.url.path == '/search/lyric'
+        return httpx.Response(200, json=body)
+
+    async with gateway(tmp_path, respond) as client:
+        result = await client.get('/api/track/test/lyric')
+        message = '没有找到歌词' if expected == 404 else '歌词获取失败：上游不可用'
+        assert (result.status_code, result.json()) == (expected, {'message': message})
+
+
+@pytest.mark.parametrize('path', ['/search?q=test', '/track/test/lyric'])
+async def test_double_404_outside_candidate_search_stays_upstream_error(tmp_path, path):
+    def respond(request):
+        if request.url.path == '/search/lyric':
+            return httpx.Response(200, json={'candidates': [{'id': 1, 'accesskey': 'a'}]})
+        return httpx.Response(200, json={'status': 404, 'errcode': 404, 'candidates': []})
+
+    async with gateway(tmp_path, respond) as client:
+        assert (await client.get('/api' + path)).status_code == 502
+
+
+async def test_http_404_from_lyric_service_is_not_a_missing_song(tmp_path):
+    body = {'status': 404, 'errcode': 404, 'candidates': []}
+    async with gateway(tmp_path, lambda _: httpx.Response(404, json=body)) as client:
+        assert (await client.get('/api/track/test/lyric')).status_code == 502

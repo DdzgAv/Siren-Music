@@ -63,7 +63,7 @@ export async function shareAudioTab(id: string, signal: AbortSignal, onEnd: () =
   try {
     signal.throwIfAborted()
     if (!video || !matches(video, id))
-      throw new Error('请只选择本次打开的「Hydrogen 授权音源」标签页')
+      throw new Error('请只选择本次打开的「Siren Music 授权音源」标签页')
     if (!audio || audio.readyState !== 'live')
       throw new Error('没有收到音频，请勾选「同时分享标签页音频」后重试')
     const opts = { signal: events.signal }

@@ -26,6 +26,14 @@ async def client_for(app):
 
 def stub(request):
     path, params = request.url.path, request.url.params
+    assert not {'cookie', 'key', 'accesskey'}.intersection(params)
+    if path.startswith('/login/qr/') or request.method == 'POST':
+        assert request.headers['x-apicache-bypass'] == '1'
+    if request.method == 'POST':
+        assert request.headers['content-type'] == 'application/json'
+        assert 'cookie' not in request.headers
+        body = json.loads(request.content)
+        assert all(value not in str(request.url) for value in body.values())
     if path == '/':
         assert 'cookie' not in request.headers
         return httpx.Response(200, text='KuGouMusicApi')
@@ -34,6 +42,7 @@ def stub(request):
             {'AuthorId': 7, 'AuthorName': '歌手', 'AudioCount': '8'},
         ]}})
     if path == '/search':
+        assert request.method == 'GET' and not request.content
         assert params['keywords'] == '歌曲'
         assert params['limit'] == params['pagesize'] == '25'
         assert params['page'] == '2'
@@ -51,7 +60,8 @@ def stub(request):
         if params['hash'] == 'requires-login':
             return httpx.Response(200, json={'errcode': 20028})
         assert params['album_audio_id'] == '9'
-        assert params['cookie'] == 'token=mock-token;userid=mock-user'
+        assert request.method == 'POST'
+        assert body == {'cookie': 'token=mock-token;userid=mock-user'}
         if params['quality'] != '128':
             return httpx.Response(200, json={'data': []})
         return httpx.Response(200, json={'data': [{'url': 'https://audio.test/example.mp3'}]})
@@ -63,17 +73,20 @@ def stub(request):
         return httpx.Response(200, json={'candidates': [{'id': 1, 'accesskey': 'example'}]})
     if path == '/lyric':
         assert params['decode'] == 'true'
+        assert request.method == 'POST'
+        assert body == {'accesskey': 'example'}
         assert params['fmt'] == 'lrc'
         return httpx.Response(200, json={'decodeContent': '[00:00.00]歌词'})
     if path == '/login/qr/key':
         return httpx.Response(200, json={'data': {'qrcode': 'qr-example'}}, headers={'set-cookie': 'device=example; Path=/'})
     if path == '/login/qr/create':
-        assert params['key'] == 'qr-example'
+        assert request.method == 'POST'
+        assert body == {'key': 'qr-example'}
         assert 'cookie' not in request.headers
         return httpx.Response(200, json={'data': {'base64': 'data:image/png;base64,example'}})
     if path == '/login/qr/check':
-        assert params['cookie'] == 'device=example'
-        assert params['key'] == 'qr-example'
+        assert request.method == 'POST'
+        assert body == {'cookie': 'device=example', 'key': 'qr-example'}
         return httpx.Response(200, json={'data': {'status': '4'}}, headers=[
             ('set-cookie', 'token=mock-token; Path=/'), ('set-cookie', 'userid=mock-user; Path=/'),
         ])
@@ -188,3 +201,41 @@ async def test_non_success_upstream_response(tmp_path):
     async with client_for(app) as client:
         assert (await client.get('/api/health')).json()['ok'] is False
         assert (await client.get('/api/search?q=歌曲')).status_code == 502
+
+
+async def test_authenticated_lyric_requests_keep_credentials_out_of_urls(tmp_path):
+    def respond(request):
+        assert request.method == 'POST'
+        assert request.headers['x-apicache-bypass'] == '1'
+        assert 'cookie' not in request.headers
+        assert not {'cookie', 'accesskey'}.intersection(request.url.params)
+        assert 'private' not in str(request.url)
+        payload = json.loads(request.content)
+        assert payload['cookie'] == 'token=private-token;userid=42'
+        if request.url.path == '/search/lyric':
+            assert set(payload) == {'cookie'}
+            return httpx.Response(200, json={'candidates': [{'id': 1, 'accesskey': 'private&key=+%'}]})
+        assert request.url.path == '/lyric'
+        assert payload['accesskey'] == 'private&key=+%'
+        return httpx.Response(200, json={'decodeContent': 'test'})
+
+    app = create_app(Settings(session_file=tmp_path / 'session.json', cookie='token=private-token;userid=42;device=x'),
+                     transport=httpx.MockTransport(respond))
+    async with client_for(app) as client:
+        assert (await client.get('/api/track/test/lyric')).json() == {'lyric': 'test'}
+
+
+async def test_sensitive_post_failure_never_retries_with_query_credentials(tmp_path):
+    calls = []
+
+    def respond(request):
+        calls.append(request.method)
+        assert 'private' not in str(request.url)
+        return httpx.Response(405, text='private')
+
+    app = create_app(Settings(session_file=tmp_path / 'session.json', cookie='token=private;userid=42'),
+                     transport=httpx.MockTransport(respond))
+    async with client_for(app) as client:
+        result = await client.get('/api/track/test/url?quality=320')
+        assert (result.status_code, result.json()) == (502, {'message': '取流失败：上游不可用'})
+        assert calls == ['POST']

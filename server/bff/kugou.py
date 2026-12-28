@@ -10,6 +10,7 @@ from .session import Session
 
 LYRIC_CAPACITY = 256
 LYRIC_TTL = 1800
+PRIVATE_FIELDS = ('cookie', 'key', 'accesskey')
 
 
 class UpstreamError(Exception):
@@ -32,6 +33,12 @@ def records(value):
 
 def check_business_status(body, path):
     if body.get('status') in (0, '0') or body.get('success') is False:
+        raise UpstreamError
+    # 真实候选接口用 HTTP 200 包装无歌词结果，正文下载或其他接口的 404 仍是上游异常。
+    if path == '/search/lyric' and str(body.get('status')) == '404':
+        if (str(body.get('errcode')) == '404' and body.get('candidates') == []
+                and body.get('error_code') in (None, 0, '0', '')):
+            return
         raise UpstreamError
     for field in ('error_code', 'errcode'):
         # 歌词服务的成功响应同时返回 status=200 和 errcode=200。
@@ -113,8 +120,16 @@ class Kugou:
             return str(value).lower() if isinstance(value, bool) else str(value)
 
         query = {key: encode(value) for key, value in params.items() if value is not None and value != ''}
-        # 单独构造请求，避免 HTTP 客户端把自动收集的 cookie 发送给其他上游接口。
-        request = httpx.Request('GET', self.base_url + path, params=query, headers={'accept': 'application/json'})
+        # 上游记录完整 URL，且缓存键不含请求体。凭据只放在 JSON 中，避免复用其他会话的响应。
+        private = {field: query.pop(field) for field in PRIVATE_FIELDS if field in query}
+        headers = {'accept': 'application/json'}
+        if private or path.startswith('/login/qr/'):
+            headers['x-apicache-bypass'] = '1'
+        # 直接构造请求，避免 HTTP 客户端自动附加其他接口的 Cookie。
+        request = httpx.Request(
+            'POST' if private else 'GET', self.base_url + path,
+            params=query, json=private or None, headers=headers,
+        )
         try:
             response = await self.client.send(request)
             # 取流的业务错误也可能由上游包装成 HTTP 错误，不能采用错误响应中的地址或凭据。
@@ -136,7 +151,7 @@ class Kugou:
             self.session.absorb(response.headers.get_list('set-cookie'))
             return body
         except (httpx.HTTPError, ValueError):
-            # 请求地址可能含登录信息，错误体中不回显上游 URL。
+            # 不向浏览器回显上游请求或响应内容。
             raise UpstreamError from None
 
     async def healthy(self):
