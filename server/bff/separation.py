@@ -12,7 +12,7 @@ from starlette.requests import ClientDisconnect
 
 from . import api_docs as docs
 from .config import SERVER_DIR
-from .kugou import GatewayError
+from .errors import GatewayError
 
 router = APIRouter(prefix='/api/karaoke')
 WORKER = SERVER_DIR / 'separator'

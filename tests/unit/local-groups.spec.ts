@@ -30,7 +30,7 @@ describe('本地管理分组', () => {
     expect([...top.values()].map((g) => g.name)).toEqual(['音乐', '音乐 (2)'])
     expect(groups.get('/a/合集/')?.tracks).toEqual([a, c])
     expect(groups.get('/b/合集/春/')?.tracks).toEqual([b])
-    const rows = visibleGroups(top, new Set(['/a/合集/', '/b/']))
+    const rows = visibleGroups(top, new Set(['/a/', '/a/合集/']))
     expect(rows.map((r) => [r.group.name, r.depth])).toEqual([
       ['音乐', 0],
       ['合集', 1],

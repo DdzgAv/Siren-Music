@@ -1,7 +1,7 @@
 .music-page {
   display: flex;
   flex-direction: column;
-  min-height: calc(100vh - 76px - 150px);
+  min-height: calc(100dvh - 76px - 162px);
 }
 
 .restore {
@@ -184,13 +184,13 @@
 
 .canvas {
   position: relative;
-  min-height: 560px;
+  min-height: max(230px, calc(100dvh - 298px));
   height: 100%;
 }
 
 .canvas--full {
   margin-top: 20px;
-  min-height: 560px;
+  min-height: max(230px, calc(100dvh - 298px));
 }
 
 .playlist-main {

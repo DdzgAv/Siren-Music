@@ -5,12 +5,7 @@ from typing import Annotated
 
 import httpx
 from fastapi import APIRouter, Depends, FastAPI, Path, Query, Request
-from fastapi.exceptions import RequestValidationError, ResponseValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
-from starlette.datastructures import MutableHeaders
-from starlette.exceptions import HTTPException as StarletteHTTPException
-from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from . import api_docs as docs, schemas
 from .bilibili import resolve_video
@@ -18,7 +13,9 @@ from .bilibili_account import router as account_router
 from .bilibili_file import router as file_router
 from .bilibili_sessions import BiliSessions
 from .config import Settings
-from .kugou import GatewayError, Kugou, UpstreamError
+from .errors import GatewayError, UpstreamError, install_error_handlers
+from .kugou import Kugou
+from .request_log import RequestLogMiddleware
 from .session import Session
 from .separation import router as separation_router
 
@@ -40,7 +37,9 @@ async def fetch(action: Awaitable[dict], error: str) -> dict:
     try:
         async with asyncio.timeout(REQUEST_BUDGET):
             return await action
-    except (UpstreamError, TimeoutError):
+    except (TimeoutError, httpx.TimeoutException):
+        raise GatewayError(502, error, timeout=True) from None
+    except UpstreamError:
         raise GatewayError(502, error) from None
 
 
@@ -53,10 +52,13 @@ def keyword(q: str) -> str:
 
 @router.get('/health', tags=[docs.ACCOUNT], summary='检查酷狗服务与登录状态',
             response_model=schemas.HealthResponse, response_description='上游可用性与网关登录状态')
-async def health(provider: Provider):
+async def health(request: Request, provider: Provider):
     """最多等待 2 秒。上游不可用时仍返回 HTTP 200，ok 为 false。"""
+    available = await provider.healthy()
+    if not available:
+        request.state.error_category = 'upstream_unavailable'
     return {
-        'ok': await provider.healthy(), 'provider': 'kugou',
+        'ok': available, 'provider': 'kugou',
         'loggedIn': provider.session.logged_in, 'cookieNames': list(provider.session.cookies),
     }
 
@@ -145,66 +147,6 @@ async def logout(provider: Provider):
     return {'ok': True}
 
 
-class NoStoreMiddleware:
-    def __init__(self, app: ASGIApp):
-        self.app = app
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send):
-        if scope['type'] != 'http' or not scope['path'].startswith('/api/'):
-            return await self.app(scope, receive, send)
-
-        async def send_no_store(message: Message):
-            if message['type'] == 'http.response.start':
-                MutableHeaders(scope=message)['cache-control'] = 'no-store'
-            await send(message)
-
-        # 原样传递 receive，避免 BaseHTTPMiddleware 阻碍分离任务轮询断连事件。
-        await self.app(scope, receive, send_no_store)
-
-
-async def gateway_error(_request: Request, error: GatewayError):
-    return JSONResponse({'message': error.message}, status_code=error.status)
-
-
-PARAMETER_ERRORS = {
-    ('query', 'page'): '页码须为正整数',
-    ('query', 'limit'): '每页数量须为正整数',
-    ('query', 'duration'): '时长须为非负整数（毫秒）',
-    ('query', 'remember'): '保持登录参数 remember 须为布尔值',
-    ('body',): '请求体须为 JSON 对象',
-    ('body', 'id'): '视频编号 id 须为字符串',
-    ('body', 'cid'): '分 P 编号 cid 须为字符串',
-    ('body', 'quality'): '画质参数 quality 须为整数',
-}
-MISSING_FIELDS = {
-    ('body',): '请提供 JSON 请求体',
-    ('body', 'id'): '缺少视频编号 id',
-    ('body', 'cid'): '缺少分 P 编号 cid',
-}
-
-
-async def invalid_response(_request: Request, _error: ResponseValidationError):
-    # 上游异常字段可能包含凭据，不返回响应校验详情。
-    return JSONResponse({'message': '上游返回的数据格式异常'}, status_code=502)
-
-
-async def invalid_request(_request: Request, error: RequestValidationError):
-    # 只返回预定义提示，避免把原始请求体、链接或凭据带入错误响应。
-    first = error.errors()[0]
-    if first['type'] == 'json_invalid':
-        message = '请求体不是有效的 JSON'
-    else:
-        messages = MISSING_FIELDS if first['type'] == 'missing' else PARAMETER_ERRORS
-        message = messages.get(tuple(first['loc']), '请求参数无效')
-    return JSONResponse({'message': message}, status_code=400)
-
-
-async def http_error(_request: Request, error: StarletteHTTPException):
-    if error.status_code in (404, 405):
-        return JSONResponse({'message': 'not found'}, status_code=404)
-    return JSONResponse({'message': error.detail}, status_code=error.status_code, headers=error.headers)
-
-
 def create_app(settings: Settings | None = None, *, transport: httpx.AsyncBaseTransport | None = None):
     settings = settings or Settings.from_env()
 
@@ -228,15 +170,13 @@ def create_app(settings: Settings | None = None, *, transport: httpx.AsyncBaseTr
     app.include_router(router)
     app.include_router(account_router)
     app.include_router(file_router)
-    app.add_exception_handler(RequestValidationError, invalid_request)
-    app.add_exception_handler(ResponseValidationError, invalid_response)
-    app.add_exception_handler(GatewayError, gateway_error)
-    app.add_exception_handler(StarletteHTTPException, http_error)
-    app.add_middleware(NoStoreMiddleware)
+    install_error_handlers(app)
+    app.add_middleware(RequestLogMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origin_regex=r'http://(?:localhost|127\.0\.0\.1)(?::\d{1,5})?',
         allow_methods=['GET', 'POST'],
         allow_headers=['content-type'],
+        expose_headers=['X-Request-ID'],
     )
     return app

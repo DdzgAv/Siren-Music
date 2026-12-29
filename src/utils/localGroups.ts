@@ -59,7 +59,7 @@ export function visibleGroups(top: Map<string, LocalGroup>, toggled: Set<string>
       a.name.localeCompare(b.name, 'zh-CN', { numeric: true }),
     )
     for (const group of sorted) {
-      const open = depth === 0 ? !toggled.has(group.key) : toggled.has(group.key)
+      const open = toggled.has(group.key)
       rows.push({ group, depth, open })
       if (open && group.children.size) visit(group.children, depth + 1)
     }

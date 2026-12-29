@@ -11,53 +11,28 @@ defineProps<{ showScan: boolean; scanned: number }>()
 defineEmits<{ remove: [id: string]; refresh: [] }>()
 const library = useLibraryStore()
 const player = usePlayerStore()
-const modes = { folder: '全部', album: '专辑', artist: '歌手' }
-const { mode, rows, active, roots, visit, toggle, move, canBack, canForward } = useLocalNavigation()
-const tracks = computed(() => active.value?.tracks ?? library.tracks)
+const { rows, active, roots, visit, toggle, move, canBack, canForward } = useLocalNavigation()
 const scanning = computed(() => library.status === 'scanning')
-const cover = computed(
-  () => mode.value === 'album' && active.value?.tracks.find((t) => t.coverUrl)?.coverUrl,
-)
 </script>
 
 <template>
   <div class="local-layout">
     <aside class="local-side">
-      <div class="categories">
-        <button
-          v-for="(name, key) in modes"
-          :key="key"
-          :aria-pressed="mode === key"
-          @click="visit(key)"
-        >
-          {{ name }}
-        </button>
-        <button
-          v-if="roots.size"
-          class="refresh"
-          :disabled="scanning || library.needsAccess"
-          :title="library.needsAccess ? '请先恢复访问' : '重新扫描已导入的文件夹，添加或更新歌曲'"
-          @click="$emit('refresh')"
-        >
-          刷新
-        </button>
-      </div>
       <TransitionGroup tag="div" name="branch" class="entries">
         <div
           v-for="{ group, depth, open } in rows"
           :key="group.key"
           class="entry"
           :style="{ marginLeft: Math.min(depth * 12, 72) + 'px' }"
-          :class="{ active: active?.key === group.key }"
+          :class="{ active: !showScan && active?.key === group.key }"
         >
           <button
             class="choose"
             :title="group.name"
-            :aria-pressed="active?.key === group.key"
-            @click="visit(mode, group.key)"
+            :aria-pressed="!showScan && active?.key === group.key"
+            @click="visit(group.key)"
           >
-            <FolderIcon v-if="mode === 'folder'" />
-            <span v-else class="count">{{ group.tracks.length }}</span>
+            <FolderIcon />
             <span class="label">{{ group.name }}</span>
           </button>
           <button
@@ -87,27 +62,38 @@ const cover = computed(
         >
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7 4 6 6-6 6" /></svg>
         </button>
+        <button
+          v-if="roots.size"
+          class="refresh"
+          :disabled="scanning || library.needsAccess"
+          :title="library.needsAccess ? '请先恢复访问' : '重新扫描已导入的文件夹'"
+          @click="$emit('refresh')"
+        >
+          刷新
+        </button>
         <slot />
       </div>
-      <Transition name="detail" mode="out-in">
-        <div v-if="showScan || !tracks.length" key="blank" class="blank">
+      <Transition name="detail">
+        <div v-if="showScan || !active" key="blank" class="blank">
           <NoneCanvas />
           <div v-if="showScan" role="status" class="scan-toast">
-            已扫描 <strong :key="scanned">{{ scanned }}</strong> 首
+            <template v-if="scanning && !scanned">正在扫描本地音乐</template>
+            <template v-else>
+              {{ scanning ? '已扫描' : '扫描完毕 共' }}
+              <strong :key="scanned">{{ scanned }}</strong> 首
+            </template>
           </div>
         </div>
-        <div v-else :key="active?.key || mode" class="detail">
+        <div v-else :key="active.key" class="detail">
           <header>
-            <img v-if="cover" :src="cover" alt="" />
-            <FolderIcon v-else />
-            <h2>{{ active?.name ?? '全部歌曲' }}</h2>
-            <small>{{ tracks.length }} 首</small>
+            <FolderIcon />
+            <h2>{{ active.name }}</h2>
           </header>
           <TrackList
-            :tracks="tracks"
+            :tracks="active.tracks"
             local
             swipe-delete
-            @play="player.playQueue(tracks, $event)"
+            @play="player.playQueue(active.tracks, $event)"
             @delete-track="$emit('remove', $event)"
           />
         </div>
@@ -129,29 +115,8 @@ const cover = computed(
   top: 12px;
   display: flex;
   flex-direction: column;
-  max-height: calc(100vh - 264px);
+  max-height: calc(100dvh - 278px);
   min-height: 140px;
-}
-.categories {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-height: 36px;
-  font-size: 12px;
-  color: var(--muted);
-}
-.categories [aria-pressed='true'],
-.categories button:hover {
-  font-weight: 700;
-  color: var(--ink);
-}
-.refresh {
-  margin-left: auto;
-  margin-right: 10px;
-}
-.refresh:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 .entries {
   position: relative;
@@ -179,7 +144,7 @@ const cover = computed(
   min-width: 0;
   text-align: left;
   padding: 0 10px;
-  min-height: 44px;
+  min-height: 40px;
   font-weight: 600;
   font-size: 13px;
 }
@@ -191,12 +156,6 @@ const cover = computed(
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.count {
-  min-width: 20px;
-  font-size: 11px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
 }
 .expand {
   display: grid;
@@ -241,17 +200,21 @@ const cover = computed(
   fill: none;
   stroke-width: 1.5;
 }
+.tools .refresh {
+  width: auto;
+  margin-left: auto;
+  padding: 0 16px;
+  font-size: 12px;
+}
 .tools :slotted(.import-wrap) {
   margin-left: auto;
 }
+.tools .refresh + :slotted(.import-wrap) {
+  margin-left: 0;
+}
 .blank {
   position: relative;
-  height: max(200px, calc(100dvh - 292px));
-  background:
-    linear-gradient(var(--steel) 0 0) top left / 7px 1px no-repeat,
-    linear-gradient(var(--steel) 0 0) top left / 1px 7px no-repeat,
-    linear-gradient(var(--steel) 0 0) bottom right / 7px 1px no-repeat,
-    linear-gradient(var(--steel) 0 0) bottom right / 1px 7px no-repeat;
+  height: max(200px, calc(100dvh - 316px));
 }
 .scan-toast {
   position: absolute;
@@ -280,14 +243,6 @@ const cover = computed(
   display: inline-block;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .blank :deep(.none-word) {
-    animation-duration: 0.22s;
-    animation-delay: 0.08s;
-  }
-  .blank :deep(.none-seg) {
-    animation-duration: 0.4s;
-    animation-delay: 0s;
-  }
   .branch-move,
   .branch-enter-active,
   .branch-leave-active,
@@ -313,13 +268,15 @@ const cover = computed(
       filter 0.15s ease;
   }
   .detail-leave-active {
+    position: absolute;
+    inset: 38px 0 auto;
     pointer-events: none;
   }
   .detail-enter-from,
   .detail-leave-to {
     opacity: 0;
     transform: scale(0.98);
-    filter: blur(4px);
+    filter: blur(2px);
   }
   .scan-toast strong {
     animation: pop 0.12s ease-out;
@@ -335,8 +292,7 @@ header {
   justify-items: center;
   padding: 0 0 4px;
 }
-header svg,
-header img {
+header svg {
   width: 108px;
   height: 96px;
   object-fit: contain;
@@ -344,17 +300,12 @@ header img {
 h2 {
   max-width: 100%;
   overflow-wrap: anywhere;
-  margin: 22px 0 0;
+  margin: 16px 0 8px;
   font-size: 20px;
 }
-small {
-  font-size: 11px;
-  color: var(--muted);
-}
-
 @media (min-width: 741px) and (min-height: 620px) {
   .detail {
-    max-height: calc(100dvh - 292px);
+    max-height: calc(100dvh - 316px);
     overflow-y: auto;
     scrollbar-width: thin;
   }
@@ -372,8 +323,7 @@ small {
   .blank {
     height: 250px;
   }
-  header svg,
-  header img {
+  header svg {
     width: 66px;
     height: 60px;
   }

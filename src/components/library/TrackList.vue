@@ -332,7 +332,7 @@ function rowStyle(index: number) {
 .local .row {
   grid-template-columns: 28px minmax(0, 1.55fr) minmax(0, 1fr) 54px;
   gap: 10px;
-  padding: 12px 10px;
+  padding: 8px 10px;
   border: 0;
 }
 .local .idx {

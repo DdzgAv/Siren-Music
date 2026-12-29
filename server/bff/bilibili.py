@@ -4,7 +4,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import httpx
 
-from .kugou import GatewayError, UpstreamError
+from .errors import GatewayError, UpstreamError
 
 
 VIDEO_ID = r'(?:BV[0-9A-Za-z]{10}|av[1-9][0-9]{0,18})'
@@ -112,5 +112,7 @@ async def resolve_video(client: httpx.AsyncClient, value: str):
             'poster': poster_url(data.get('pic')) or poster_url(part.get('first_frame')),
             'width': int(size.get('width') or 0), 'height': int(size.get('height') or 0),
         }
+    except httpx.TimeoutException:
+        raise
     except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError, OverflowError):
         raise UpstreamError from None

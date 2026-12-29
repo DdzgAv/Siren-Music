@@ -58,9 +58,12 @@ export function useLocalImport() {
           failed++
         }
       }
-      const added = library.addTracks(incoming)
+      library.addTracks(incoming)
       if (failed < roots.length && !(await persistLibrary())) return
-      notify(failed ? `有 ${failed} 个文件夹无法读取，请重新导入` : `刷新完成，新增 ${added} 首`)
+      if (failed) {
+        scanToastVisible.value = false
+        notify(`有 ${failed} 个文件夹无法读取，请重新导入`)
+      }
     } finally {
       library.setStatus('ready')
     }
@@ -163,6 +166,7 @@ export function useLocalImport() {
         scanToastVisible.value = true
         return
       }
+      if (library.status === 'idle') scanToastVisible.value = false
       if (!scanToastVisible.value) return
       scanToastTimer = setTimeout(() => {
         scanToastVisible.value = false

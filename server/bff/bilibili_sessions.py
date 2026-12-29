@@ -8,7 +8,7 @@ from tempfile import NamedTemporaryFile
 
 from cryptography.fernet import Fernet, InvalidToken
 
-from .kugou import GatewayError
+from .errors import GatewayError
 
 
 @dataclass

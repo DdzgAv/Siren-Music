@@ -1,5 +1,6 @@
 """用真实套接字和子进程覆盖 ASGI 中间件链，日常回归不需要安装模型。"""
 import asyncio
+import json
 import logging
 import socket
 import sys
@@ -94,6 +95,7 @@ async def send_body(port, data, declared_size):
 async def test_real_disconnect_releases_job(gateway, during_upload, caplog):
     client, port, work, workers, lock = gateway
     caplog.set_level(logging.ERROR, logger='uvicorn.error')
+    caplog.set_level(logging.INFO, logger='bff.request')
     writer = await send_body(port, b'wait', 4096 if during_upload else 4)
     try:
         # 等到各自阶段再关连接，防止只测到尚未处理请求的情形。
@@ -121,4 +123,13 @@ async def test_real_disconnect_releases_job(gateway, during_upload, caplog):
     assert result.headers['access-control-allow-origin'] == HEADERS['origin']
     await until(lambda: not any(work.iterdir()))
     assert workers[-1].returncode == 0 and not lock.locked()
+    await until(lambda: sum(r.name == 'bff.request' for r in caplog.records) >= 3)
+    events = [json.loads(r.getMessage()) for r in caplog.records if r.name == 'bff.request']
+    assert len(events) == 3
+    assert {e['status'] for e in events} == {409, 499, 200}
+    cancelled = next(e for e in events if e['status'] == 499)
+    assert cancelled['category'] == 'cancelled' and cancelled['level'] == 'INFO'
+    assert {e['request_id'] for e in events} == {
+        cancelled['request_id'], busy.headers['x-request-id'], result.headers['x-request-id'],
+    }
     assert not [r for r in caplog.records if r.levelno >= logging.ERROR]

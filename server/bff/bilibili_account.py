@@ -11,7 +11,7 @@ from qrcode.image.svg import SvgPathImage
 from . import api_docs as docs, schemas
 from .bilibili import HEADERS
 from .bilibili_sessions import BiliSessions, Login
-from .kugou import GatewayError
+from .errors import GatewayError
 
 PREFIX = '/api/video/bilibili'
 COOKIE = 'wmp_bili'
@@ -54,6 +54,8 @@ async def passport(request: Request, action: str, **params):
         body = result.raise_for_status().json()
         if isinstance(body, dict) and body.get('code') == 0 and isinstance(body.get('data'), dict):
             return body['data'], result.cookies
+    except httpx.TimeoutException:
+        raise GatewayError(502, 'B 站扫码服务暂不可用', timeout=True) from None
     except (httpx.HTTPError, ValueError):
         pass
     raise GatewayError(502, 'B 站扫码服务暂不可用')

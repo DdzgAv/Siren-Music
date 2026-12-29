@@ -5,22 +5,13 @@ from collections import OrderedDict
 
 import httpx
 
+from .errors import GatewayError, UpstreamError
 from .session import Session
 
 
 LYRIC_CAPACITY = 256
 LYRIC_TTL = 1800
 PRIVATE_FIELDS = ('cookie', 'key', 'accesskey')
-
-
-class UpstreamError(Exception):
-    pass
-
-
-class GatewayError(Exception):
-    def __init__(self, status: int, message: str):
-        self.status = status
-        self.message = message
 
 
 def as_dict(value):
@@ -150,6 +141,8 @@ class Kugou:
                 check_business_status(body, path)
             self.session.absorb(response.headers.get_list('set-cookie'))
             return body
+        except httpx.TimeoutException:
+            raise
         except (httpx.HTTPError, ValueError):
             # 不向浏览器回显上游请求或响应内容。
             raise UpstreamError from None

@@ -8,7 +8,7 @@ from fastapi.responses import StreamingResponse
 from . import api_docs as docs
 from .bilibili import HEADERS, VIDEO_ID
 from .bilibili_account import PREFIX, current, forget, require_local
-from .kugou import GatewayError
+from .errors import GatewayError
 from .schemas import VideoPart
 
 router = APIRouter(prefix=PREFIX)
@@ -123,5 +123,7 @@ async def video_file(request: Request, part: VideoPart):
     require_local(request)
     try:
         return await open_video(request, part)
+    except httpx.TimeoutException:
+        raise GatewayError(502, 'B 站视频下载失败，请重新解析', timeout=True) from None
     except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError, OverflowError):
         raise GatewayError(502, 'B 站视频下载失败，请重新解析') from None

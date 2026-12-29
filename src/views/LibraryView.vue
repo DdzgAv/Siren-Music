@@ -158,10 +158,7 @@ function onDrop(target: Track, event: DragEvent) {
     <Transition name="page-zoom" mode="out-in">
       <div :key="tab" class="tab-panel">
         <template v-if="tab === 'home'">
-          <div
-            v-if="player.queue.length === 0"
-            class="canvas canvas--home"
-          >
+          <div v-if="player.queue.length === 0" class="canvas canvas--home">
             <NoneCanvas />
           </div>
 
@@ -300,3 +297,9 @@ function onDrop(target: Track, event: DragEvent) {
 
 <style scoped src="./LibraryView.css"></style>
 <style scoped src="./LibraryCards.css"></style>
+
+<style scoped>
+.canvas--home {
+  min-height: max(230px, calc(100dvh - 268px));
+}
+</style>
