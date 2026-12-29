@@ -1,0 +1,22 @@
+[package]
+name = "metadata-wasm"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[features]
+stress = []
+ranges = []
+
+[dependencies]
+lofty = { version = "0.26", default-features = false }
+serde_json = "1"
+
+[profile.release]
+lto = true
+opt-level = 3
+panic = "abort"
+strip = true

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useTrackWindow } from '@/composables/useTrackWindow'
 import { qualityLabel } from '@/sources/local/quality'
 import { ref } from 'vue'
 import type { Track } from '@/core/source/types'
@@ -18,6 +19,8 @@ const emit = defineEmits<{
 const dragIndex = ref(-1)
 const dragX = ref(0)
 const removingIndex = ref(-1)
+
+const { items, style, focused, navigate } = useTrackWindow(props, dragIndex, removingIndex)
 
 let startX = 0
 let startY = 0
@@ -114,9 +117,16 @@ function rowStyle(index: number) {
 </script>
 
 <template>
-  <div class="rows" :class="{ local }">
+  <div
+    ref="list"
+    class="rows"
+    :class="{ local }"
+    :style="style"
+    :data-total="local ? tracks.length : undefined"
+  >
     <div
-      v-for="(track, index) in tracks"
+      v-for="{ track, index, top } in items"
+      :style="top ? { position: 'absolute', width: '100%', top } : undefined"
       :key="track.id"
       class="swipe-shell"
       :class="{ 'is-removing': removingIndex === index }"
@@ -127,6 +137,10 @@ function rowStyle(index: number) {
         :style="rowStyle(index)"
         role="button"
         tabindex="0"
+        :data-index="local ? index : undefined"
+        @focus="focused = index"
+        @blur="focused = -1"
+        @keydown="navigate($event, index)"
         :title="swipeDelete ? '向左拖动删除' : undefined"
         @pointerdown="onPointerDown($event, index)"
         @pointermove="onPointerMove($event, index)"

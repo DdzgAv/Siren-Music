@@ -1,6 +1,7 @@
+import { createMetadataSession } from '@/adapters/wasm'
 import type { Track } from '@/core/source/types'
+import type { ParsedMetadata } from '@/services/metadata'
 import type { PickedDirectoryHandle, PickedFileHandle } from '@/types/fs'
-import { parseTrackMetadata } from '@/services/metadata'
 import { buildTrackId, getExtension, isSupportedAudio, stripExtension } from './audio-file'
 import { indexedPath, rememberFile } from './file-index'
 import { rememberStandalone } from './standalone'
@@ -26,126 +27,159 @@ interface FoundFile {
   path: string
 }
 
+interface Batch {
+  files: FoundFile[]
+  lyrics: FoundFile[]
+}
+
 async function collectFiles(
   dir: PickedDirectoryHandle,
   base: string,
-  out: FoundFile[],
-  recursive: boolean,
-  prefix: string,
-  signal?: AbortSignal,
+  batch: Batch,
+  options: ScanOptions,
 ): Promise<void> {
   for await (const entry of dir.values()) {
-    if (signal?.aborted) return
+    if (options.signal?.aborted) return
     const path = base ? `${base}/${entry.name}` : entry.name
     if (entry.kind === 'directory') {
-      if (recursive) await collectFiles(entry, path, out, recursive, prefix, signal)
+      if (options.recursive !== false) await collectFiles(entry, path, batch, options)
     } else if (getExtension(entry.name) === 'lrc') {
-      // 同名歌词：记进文件索引，播放时按 `<歌曲名>.lrc` 查
-      rememberFile(indexedPath(prefix, path), entry)
+      batch.lyrics.push({ handle: entry, path })
     } else if (isSupportedAudio(entry.name)) {
-      out.push({ handle: entry, path })
+      batch.files.push({ handle: entry, path })
     }
   }
 }
 
-/**
- * 递归扫描目录，解析 WAV/MP3/FLAC 的元数据。
- * 解析并发度固定，避免一次性读入过多文件；每解析一首让出一次主线程。
- */
+function makeTrack(path: string, size: number, meta: ParsedMetadata, key: string): Track {
+  const name = path.slice(path.lastIndexOf('/') + 1)
+  return {
+    id: buildTrackId(key),
+    sourceId: 'local',
+    nativeId: path,
+    title: meta.title ?? stripExtension(name),
+    artist: meta.artist ?? '未知艺术家',
+    album: meta.album ?? '未知专辑',
+    duration: meta.duration,
+    format: getExtension(name),
+    coverUrl: meta.coverUrl,
+    fileSize: size,
+    meta: audioSpecs(meta),
+  }
+}
+
+function release(url?: string) {
+  if (url?.startsWith('blob:')) URL.revokeObjectURL(url)
+}
+
 export async function scanLocalDirectory(
   root: PickedDirectoryHandle,
   options: ScanOptions = {},
 ): Promise<Track[]> {
-  const { recursive = true, onProgress, signal } = options
-  const prefix = await rememberRoot(root)
-  const files: FoundFile[] = []
-
-  await collectFiles(root, '', files, recursive, prefix, signal)
-
-  const total = files.length
-  const tracks: Array<Track | undefined> = new Array(total)
+  const { onProgress, signal } = options
+  if (signal?.aborted) return []
+  const batch: Batch = { files: [], lyrics: [] }
+  const session = createMetadataSession(signal)
+  const results: Array<{ size: number; meta: ParsedMetadata } | undefined> = []
   let cursor = 0
   let parsed = 0
+  let stopped = false
+  let published = false
 
-  async function worker(): Promise<void> {
-    while (cursor < files.length) {
-      if (signal?.aborted) return
-      const index = cursor
-      cursor += 1
-      const item = files[index]
-      if (!item) continue
-
+  async function worker() {
+    while (!stopped && !signal?.aborted && cursor < batch.files.length) {
+      const index = cursor++
+      const item = batch.files[index]
       try {
         const file = await item.handle.getFile()
-        const key = indexedPath(prefix, item.path)
-        rememberFile(key, item.handle)
-        const meta = await parseTrackMetadata(file)
-
-        tracks[index] = {
-          id: buildTrackId(key),
-          sourceId: 'local',
-          nativeId: item.path,
-          title: meta.title ?? stripExtension(item.handle.name),
-          artist: meta.artist ?? '未知艺术家',
-          album: meta.album ?? '未知专辑',
-          duration: meta.duration,
-          format: getExtension(item.handle.name),
-          coverUrl: meta.coverUrl,
-          fileSize: file.size,
-          meta: audioSpecs(meta),
+        if (stopped || signal?.aborted) return
+        const meta = await session.parse(file)
+        if (stopped || signal?.aborted) {
+          release(meta.coverUrl)
+          return
         }
+        results[index] = { size: file.size, meta }
       } catch {
-        // 单个文件失败（权限/损坏）不拖垮整次扫描
+        // 单个文件损坏或权限失效时继续扫描。
+        if (stopped || signal?.aborted) return
       }
-
-      parsed += 1
-      onProgress?.({ total, parsed, current: item.path })
+      parsed++
+      onProgress?.({ total: batch.files.length, parsed, current: item.path })
       await new Promise((resolve) => setTimeout(resolve, 0))
     }
   }
 
-  const workerCount = Math.min(PARSE_CONCURRENCY, Math.max(files.length, 1))
-  await Promise.all(Array.from({ length: workerCount }, () => worker()))
+  try {
+    await collectFiles(root, '', batch, options)
+    const count = Math.min(PARSE_CONCURRENCY, batch.files.length)
+    await Promise.all(Array.from({ length: count }, worker))
+    if (signal?.aborted) return []
 
-  return tracks.filter((track): track is Track => Boolean(track))
+    // 完整批次通过取消检查后再发布句柄，避免覆盖先前仍可播放的歌曲和歌词。
+    const prefix = await rememberRoot(root)
+    if (signal?.aborted) return []
+    const tracks: Track[] = []
+    results.forEach((result, index) => {
+      if (!result) return
+      const { path, handle } = batch.files[index]
+      const key = indexedPath(prefix, path)
+      tracks.push(makeTrack(path, result.size, result.meta, key))
+      rememberFile(key, handle)
+    })
+    for (const { path, handle } of batch.lyrics) rememberFile(indexedPath(prefix, path), handle)
+    published = true
+    return tracks
+  } finally {
+    stopped = true
+    session.close()
+    if (!published) results.forEach((result) => release(result?.meta.coverUrl))
+  }
 }
 
-/**
- * 直接解析用户选中的文件（不经过目录句柄）。
- */
 export async function scanFiles(
   input: File[],
   onProgress?: (progress: ScanProgress) => void,
   handles?: PickedFileHandle[],
+  signal?: AbortSignal,
 ): Promise<Track[]> {
-  const tracks: Track[] = []
+  if (signal?.aborted) return []
+  const session = createMetadataSession(signal)
+  const pending: Array<{ index: number; meta: ParsedMetadata }> = []
+  let published = false
+  try {
+    for (const [index, file] of input.entries()) {
+      if (signal?.aborted) return []
+      if (!isSupportedAudio(file.name)) continue
+      const meta = await session.parse(file)
+      pending.push({ index, meta })
+      if (signal?.aborted) return []
+      onProgress?.({ total: input.length, parsed: pending.length, current: file.name })
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
 
-  for (const [index, file] of input.entries()) {
-    if (!isSupportedAudio(file.name)) continue
-
-    const handle = handles?.[index]
-    const prefix = handle ? await rememberStandalone(handle) : '/' + crypto.randomUUID() + '/'
-    const path = indexedPath(prefix, file.name)
-    rememberFile(path, handle ?? { kind: 'file', name: file.name, getFile: async () => file })
-    const meta = await parseTrackMetadata(file)
-
-    tracks.push({
-      id: buildTrackId(path),
-      sourceId: 'local',
-      nativeId: file.name,
-      title: meta.title ?? stripExtension(file.name),
-      artist: meta.artist ?? '未知艺术家',
-      album: meta.album ?? '未知专辑',
-      duration: meta.duration,
-      format: getExtension(file.name),
-      coverUrl: meta.coverUrl,
-      fileSize: file.size,
-      meta: audioSpecs(meta),
-    })
-
-    onProgress?.({ total: input.length, parsed: tracks.length, current: file.name })
-    await new Promise((resolve) => setTimeout(resolve, 0))
+    const tracks: Track[] = []
+    const entries: FoundFile[] = []
+    for (const { index, meta } of pending) {
+      if (signal?.aborted) return []
+      const file = input[index]
+      const handle = handles?.[index]
+      const prefix = handle ? await rememberStandalone(handle) : '/' + crypto.randomUUID() + '/'
+      const path = indexedPath(prefix, file.name)
+      entries.push({
+        path,
+        handle: handle ?? { kind: 'file', name: file.name, getFile: async () => file },
+      })
+      tracks.push(makeTrack(file.name, file.size, meta, path))
+    }
+    if (signal?.aborted) return []
+    for (const { path, handle } of entries) rememberFile(path, handle)
+    published = true
+    return tracks
+  } catch (error) {
+    if (signal?.aborted) return []
+    throw error
+  } finally {
+    session.close()
+    if (!published) pending.forEach(({ meta }) => release(meta.coverUrl))
   }
-
-  return tracks
 }
