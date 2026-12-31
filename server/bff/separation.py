@@ -1,4 +1,4 @@
-"""只接受从本机播放器提交的文件内容。子进程不继承网关凭据，也不接收 URL。"""
+"""接受本机或显式启用的同源 HTTPS 播放器提交的音频。子进程不继承网关凭据，也不接收 URL。"""
 import asyncio
 import os
 import re
@@ -72,10 +72,10 @@ async def save_upload(request: Request, source: Path):
 
 @router.post(
     '/separate', tags=[docs.KARAOKE], response_class=FileResponse,
-    summary='使用本机 Demucs 分离用户导入的歌曲',
+    summary='使用 Demucs 分离用户导入的歌曲',
     openapi_extra={
         'parameters': [{'in': 'header', 'name': 'Origin', 'required': True,
-                        'description': '浏览器自动发送，必须来自 localhost 或 127.0.0.1',
+                        'description': '浏览器自动发送，来自本机或配置的 HTTPS 同源站点',
                         'schema': {'type': 'string', 'example': 'http://localhost:8080'}}],
         'requestBody': {'required': True, 'description': '原始音频字节，不使用表单或 JSON',
                         'content': {'application/octet-stream': docs.BINARY}},
@@ -83,9 +83,9 @@ async def save_upload(request: Request, source: Path):
     responses={
         200: {'description': '44.1 kHz 双声道 PCM16 伴奏', 'content': {'audio/wav': docs.BINARY}},
         **docs.errors({
-            400: '音频为空', 403: '主机或来源不是本机', 409: '已有任务正在分离', 413: '音频超过 128 MiB',
+            400: '音频为空', 403: '请求来源未获准', 409: '已有任务正在分离', 413: '音频超过 128 MiB',
             415: '请求类型错误', 422: '音频无法解码或格式、时长、声道或采样率不支持',
-            500: '模型分离失败', 503: '本机环境或模型未就绪', 504: '分离超过 30 分钟',
+            500: '模型分离失败', 503: '分离环境或模型未就绪', 504: '分离超过 30 分钟',
         }),
     },
 )
@@ -93,14 +93,20 @@ async def accompaniment(request: Request):
     """仅接受 10 分钟以内的单声道或双声道 WAV、MP3、FLAC，最大 128 MiB。
     每个进程同时处理一个任务。客户端断开连接时取消任务并清理临时文件。
     """
-    if (request.url.hostname not in ('localhost', '127.0.0.1')
-            or not LOCAL_ORIGIN.fullmatch(request.headers.get('origin', ''))):
-        raise GatewayError(403, '只允许本机播放器分离伴奏')
+    origin = request.headers.get('origin', '')
+    local = (request.url.hostname in ('localhost', '127.0.0.1')
+             and LOCAL_ORIGIN.fullmatch(origin))
+    # 只信任 ASGI 已识别的 HTTPS，代理必须保留原 Host，不能由请求头自行声明站点。
+    site = os.environ.get('WMP_DEMUCS_ORIGIN', '').strip().rstrip('/')
+    remote = (site.startswith('https://') and request.url.scheme == 'https'
+              and origin == site == 'https://' + request.headers.get('host', ''))
+    if not (local or remote):
+        raise GatewayError(403, '本站未启用伴奏分离或请求来源不匹配')
     if request.headers.get('content-type') != 'application/octet-stream':
         raise GatewayError(415, '请发送本地音频文件')
     lock = request.app.state.separation_lock
     if lock.locked():
-        raise GatewayError(409, '本机正在分离其他歌曲，请稍后重试')
+        raise GatewayError(409, '正在分离其他歌曲，请稍后重试')
     async with lock:
         directory = TemporaryDirectory(prefix='hydrogen-')
         source = Path(directory.name) / 'input'

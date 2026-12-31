@@ -33,7 +33,7 @@ export async function prepareTake(take: KaraokeTake, signal?: AbortSignal) {
         const result = await separateBacking(new File([wav], 'reference.wav'), signal)
         signal.throwIfAborted()
         const backing = await ctx.decodeAudioData(await result.arrayBuffer())
-        detail = '已在本机提取 AI 伴奏'
+        detail = '已提取 AI 伴奏'
         return backing
       } catch {
         signal.throwIfAborted()

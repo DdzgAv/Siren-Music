@@ -105,7 +105,7 @@ onBeforeRouteLeave(async () => {
           </button>
           <button class="btn btn--ghost" @click="live.stop">停止共享</button>
           <div class="mode">
-            <strong>{{ live.ai ? '本机 Demucs 伴奏' : '实时消音' }}</strong>
+            <strong>{{ live.ai ? 'Demucs 伴奏' : '实时消音' }}</strong>
             <div class="track-mode" role="group" aria-label="音轨模式">
               <button :aria-pressed="!live.strength" @click="live.strength = 0">原唱</button>
               <button :aria-pressed="!!live.strength" @click="live.strength = 1">伴奏</button>

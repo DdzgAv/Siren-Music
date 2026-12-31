@@ -163,7 +163,7 @@ onBeforeUnmount(() => {
     <span class="page-label">Siren Music / Source</span>
     <h1 class="page-title">授权音源</h1>
     <section class="panel">
-      <h2 class="panel-title">{{ title || (loading ? '本机 Demucs 正在分离…' : '选择一首歌') }}</h2>
+      <h2 class="panel-title">{{ title || (loading ? 'Demucs 正在分离…' : '选择一首歌') }}</h2>
       <p v-if="shared" class="panel-text">已连接</p>
       <p v-if="error" role="alert">{{ error }}</p>
       <audio
@@ -178,7 +178,7 @@ onBeforeUnmount(() => {
       ></audio>
       <template v-if="!shared && !loading">
         <button v-if="title" class="btn btn--ghost" @click="release">清除音源</button>
-        <label v-if="!title"><input v-model="ai" type="checkbox" /> 使用本机 Demucs 预处理</label>
+        <label v-if="!title"><input v-model="ai" type="checkbox" /> 使用Demucs 预处理</label>
         <input
           ref="input"
           type="file"

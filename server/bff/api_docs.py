@@ -12,7 +12,7 @@ TAGS = [
     {'name': ACCOUNT, 'description': '酷狗会话由本机网关进程共享，退出会影响使用同一网关的播放器。'},
     {'name': VIDEO, 'description': '先解析投稿，再用返回的 id 和 cid 获取授权的纯画面轨。'},
     {'name': BILI_ACCOUNT, 'description': '会话按浏览器隔离。扫码与轮询需使用同一浏览器，POST 须带 X-WMP-Video: 1。'},
-    {'name': KARAOKE, 'description': '仅在本机回环地址处理用户有权使用的音频，使用本机 HTDemucs 模型。'},
+    {'name': KARAOKE, 'description': '默认仅允许回环来源，可配置同源 HTTPS 站点。仅处理用户获授权的音乐。'},
 ]
 
 DESCRIPTION = """本地播放器通过同源 /api 访问网关。时间单位请以各字段说明为准。

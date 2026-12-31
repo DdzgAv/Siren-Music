@@ -30,26 +30,40 @@ export async function getSeparationInput(track: Track) {
 }
 
 export async function separateBacking(file: File, signal: AbortSignal): Promise<Blob> {
-  if (!['localhost', '127.0.0.1'].includes(location.hostname))
-    throw new Error('请在本机 localhost 打开播放器后分离')
-  // 固定回环地址并拒绝重定向，避免静态部署或网关代理把用户音频发到外部。
-  const response = await fetch('http://127.0.0.1:8787/api/karaoke/separate', {
+  const local = ['localhost', '127.0.0.1'].includes(location.hostname)
+  signal.throwIfAborted()
+  if (!local) {
+    if (location.protocol !== 'https:') throw new Error('远程分离需要 HTTPS，本机可使用 localhost')
+    const accepted = window.confirm(
+      '将本次歌曲或伴唱片段发送到 ' +
+        location.origin +
+        ' 的服务器进行 Demucs 分离。仅发送有权处理的音乐，不发送麦克风录音。是否继续？',
+    )
+    if (!accepted) throw new Error('已取消服务器分离')
+    signal.throwIfAborted()
+  }
+  const endpoint = local ? 'http://127.0.0.1:8787' : location.origin
+  const response = await fetch(endpoint + '/api/karaoke/separate', {
     method: 'POST',
     body: file,
     headers: { 'Content-Type': 'application/octet-stream' },
-    credentials: 'omit',
+    credentials: local ? 'omit' : 'same-origin',
+    mode: local ? 'cors' : 'same-origin',
     redirect: 'error',
     signal,
   }).catch(() => {
-    throw new Error('无法连接本机分离服务，请检查 pnpm server')
+    signal.throwIfAborted()
+    throw new Error(local ? '无法连接本机分离服务，请检查 pnpm server' : '无法连接本站分离服务')
   })
   if (!response.ok) {
     const data = await response.json().catch(() => null)
     throw new Error(
-      response.status === 404 ? '请重启本机 FastAPI 服务' : data?.message || '分离失败，请重试',
+      response.status === 404
+        ? '未找到伴奏分离接口，请检查网关配置'
+        : data?.message || '分离失败，请重试',
     )
   }
   if (!response.headers.get('Content-Type')?.startsWith('audio/wav'))
-    throw new Error('本机服务没有返回 WAV 伴奏')
+    throw new Error('分离服务没有返回 WAV 伴奏')
   return response.blob()
 }

@@ -195,3 +195,26 @@ describe('酷狗曲目关联本地音频', () => {
     owner.stop()
   })
 })
+
+it('HTTPS 远程分离仅经确认发送至本站，取消不发送', async () => {
+  const { fetcher, owner } = session()
+  const origin = 'https://sing.example:8443'
+  vi.stubGlobal('location', { protocol: 'https:', hostname: 'sing.example', origin })
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true)
+  const signal = new AbortController().signal
+  const music = file('music')
+  await expect(separateBacking(music, signal)).rejects.toThrow('取消')
+  expect(fetcher).not.toHaveBeenCalled()
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining(origin))
+  await separateBacking(music, signal)
+  expect(fetcher).toHaveBeenCalledWith(
+    origin + '/api/karaoke/separate',
+    expect.objectContaining({
+      body: music,
+      mode: 'same-origin',
+      redirect: 'error',
+      credentials: 'same-origin',
+    }),
+  )
+  owner.stop()
+})

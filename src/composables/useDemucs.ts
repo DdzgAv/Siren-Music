@@ -52,7 +52,7 @@ export function useDemucs() {
         message.value = ''
         return
       }
-      message.value = 'Demucs 正在本机分离…'
+      message.value = 'Demucs 正在分离…'
       blob = await separateBacking(file, signal)
       signal.throwIfAborted()
     }

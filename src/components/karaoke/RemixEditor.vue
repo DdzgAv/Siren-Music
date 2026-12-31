@@ -35,7 +35,7 @@ onMounted(async () => {
     initial = stems.levels
     levels.value = { ...initial }
     if (props.take) {
-      status.value = props.take.original ? '正在本机提取伴奏…' : '正在合成人声和伴奏…'
+      status.value = props.take.original ? '正在提取伴奏…' : '正在合成人声和伴奏…'
       const ready = await prepareTake(props.take, job.signal)
       mix = ready.mix
       detail.value = ready.detail

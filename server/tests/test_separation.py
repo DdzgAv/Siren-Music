@@ -112,3 +112,28 @@ async def test_disconnect_kills_worker_and_does_not_pass_session(client, monkeyp
     assert error.value.status == 499
     assert proc.returncode == -9
     assert 'KUGOU_COOKIE' not in launch.call_args.kwargs['env']
+
+
+async def test_https_site_must_be_explicit_and_same_origin(client, monkeypatch):
+    site = 'https://sing.example:8443'
+    headers = {**HEADERS, 'origin': site}
+
+    async def worker(request, source, target):
+        assert source.read_bytes() == b'music'
+        target.write_bytes(b'RIFF')
+
+    mock = AsyncMock(side_effect=worker)
+    monkeypatch.setattr(separation, 'separate', mock)
+    monkeypatch.delenv('WMP_DEMUCS_ORIGIN', raising=False)
+    assert (await client.post(site + URL, headers=headers, content=b'music')).status_code == 403
+    monkeypatch.setenv('WMP_DEMUCS_ORIGIN', site)
+    for dest, origin in (
+        (site, ''), (site, 'https://sing.example'), (site, site + '.invalid'),
+        ('https://other.example', site), ('http://sing.example:8443', site),
+    ):
+        result = await client.post(dest + URL, headers={**headers, 'origin': origin}, content=b'music')
+        assert result.status_code == 403
+    mock.assert_not_called()
+    result = await client.post(site + URL, headers=headers, content=b'music')
+    assert result.status_code == 200 and result.content == b'RIFF'
+    mock.assert_awaited_once()
