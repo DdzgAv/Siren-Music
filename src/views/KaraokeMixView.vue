@@ -21,14 +21,12 @@ onBeforeRouteLeave(
 <template>
   <section class="karaoke" @keydown.space.stop>
     <header class="karaoke-top">
-      <h1 class="page-label">Karaoke / Mix</h1>
       <RouterLink class="archive" to="/recordings">我的录音</RouterLink>
       <RouterLink :to="take?.info.sourceId === 'shared' ? '/karaoke/live' : '/karaoke'">
         返回 K 歌 ×
       </RouterLink>
     </header>
     <div v-if="take" class="studio">
-      <span class="page-label">录后调音</span>
       <h2 class="page-title">{{ take.info.title }}</h2>
       <p class="page-desc">{{ take.info.artist }} · 双声道 WAV / 16 bit</p>
       <RemixEditor :info="take.info" :take="take" @dirty="dirty = $event" />

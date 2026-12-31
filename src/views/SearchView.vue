@@ -1,60 +1,39 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useOnlineSearch } from '@/composables/useOnlineSearch'
 import { usePlayerStore } from '@/stores/player'
-import { useNotice } from '@/composables/useNotice'
+import { currentName, selected } from '@/composables/useSources'
+import { useLibraryStore } from '@/stores/library'
 import TrackList from '@/components/library/TrackList.vue'
-import LoginDialog from '@/components/player/LoginDialog.vue'
 
 const route = useRoute()
 const player = usePlayerStore()
-const { notify } = useNotice()
-
-const loginOpen = ref(false)
-const loggedIn = ref(false)
-const onlineReady = ref(false)
-
+const library = useLibraryStore()
 const keyword = computed(() => String(route.query.q ?? '').trim())
 const {
-  songs, total, artists, selectedArtist, artistSongs, loading, loadingMore, artistLoading, error,
-  visibleTracks, remaining, loadMore, selectArtist, clearArtist,
-} = useOnlineSearch(keyword)
-
-async function checkHealth() {
-  try {
-    const response = await fetch('/api/health')
-    const data = (await response.json()) as { ok?: boolean; loggedIn?: boolean }
-    onlineReady.value = Boolean(data.ok)
-    loggedIn.value = Boolean(data.loggedIn)
-  } catch {
-    onlineReady.value = false
-  }
-}
+  songs,
+  total,
+  artists,
+  selectedArtist,
+  artistSongs,
+  loading,
+  loadingMore,
+  artistLoading,
+  error,
+  visibleTracks,
+  remaining,
+  loadMore,
+  selectArtist,
+  clearArtist,
+} = useOnlineSearch(
+  keyword,
+  computed(() => library.tracks),
+)
 
 function play(index: number) {
   void player.playQueue(visibleTracks.value, index)
 }
-
-function onLoginSuccess() {
-  loggedIn.value = true
-  notify('已登录酷狗音乐')
-}
-
-watch(loginOpen, (open) => {
-  if (!open) void checkHealth()
-})
-
-let healthTimer: ReturnType<typeof setInterval> | null = null
-
-onMounted(() => {
-  void checkHealth()
-  healthTimer = setInterval(() => void checkHealth(), 5000)
-})
-
-onBeforeUnmount(() => {
-  if (healthTimer) clearInterval(healthTimer)
-})
 </script>
 
 <template>
@@ -67,14 +46,10 @@ onBeforeUnmount(() => {
             歌手：{{ selectedArtist.name }} · {{ artistSongs.length }} 首
           </template>
           <template v-else>
-            共 {{ total }} 首 · 已显示 {{ songs.length }} 首 · 音源：酷狗音乐
+            共 {{ total }} 首 · 已显示 {{ songs.length }} 首 · 音源：{{ currentName }}
           </template>
-          <template v-if="!onlineReady"> · 在线服务未连接</template>
         </p>
       </div>
-      <button class="btn btn--ghost" type="button" @click="loginOpen = true">
-        {{ loggedIn ? '已登录' : '登录酷狗' }}
-      </button>
     </header>
 
     <section v-if="artists.length" class="artists">
@@ -104,7 +79,6 @@ onBeforeUnmount(() => {
         <span v-else>{{ selectedArtist.name.slice(0, 1) }}</span>
       </span>
       <div class="selected-info">
-        <p class="section-label">ARTIST</p>
         <h2 class="selected-name">{{ selectedArtist.name }}</h2>
         <p class="selected-meta">
           {{ selectedArtist.audioCount ?? 0 }} 首歌曲 · {{ selectedArtist.albumCount ?? 0 }} 张专辑
@@ -121,7 +95,12 @@ onBeforeUnmount(() => {
       <p class="panel-title">{{ error }}</p>
     </div>
 
-    <TrackList v-else-if="visibleTracks.length" :tracks="visibleTracks" @play="play" />
+    <TrackList
+      v-else-if="visibleTracks.length"
+      :local="selected === 'local'"
+      :tracks="visibleTracks"
+      @play="play"
+    />
 
     <div v-else-if="keyword || selectedArtist" class="panel">
       <p class="panel-title">暂无搜索结果</p>
@@ -132,8 +111,6 @@ onBeforeUnmount(() => {
         {{ loadingMore ? '加载中…' : `加载更多（还有 ${remaining} 首）` }}
       </button>
     </div>
-
-    <LoginDialog :open="loginOpen" @close="loginOpen = false" @success="onLoginSuccess" />
   </section>
 </template>
 

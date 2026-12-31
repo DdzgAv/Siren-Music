@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useLibraryStore } from '@/stores/library'
 import { usePlayerStore } from '@/stores/player'
 import { usePlaylistStore } from '@/stores/playlist'
@@ -21,7 +22,12 @@ const {
   refreshFolders, restoreAccess, deleteLocalTrack,
 } = useLocalImport()
 
-const tab = ref<TabId>('home')
+const route = useRoute()
+const router = useRouter()
+const tab = computed<TabId>({
+  get: () => tabs.find((item) => '#' + item.id === route.hash)?.id ?? 'home',
+  set: (id) => void router.replace({ path: '/library', hash: id === 'home' ? '' : '#' + id }),
+})
 const draggingTrack = ref<string | null>(null)
 const dragOverTrack = ref<string | null>(null)
 const freshPlaylistId = ref<string | null>(null)

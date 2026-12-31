@@ -258,7 +258,6 @@ onBeforeUnmount(() => {
 <template>
   <section class="karaoke" @keydown.space.stop>
     <header class="karaoke-top">
-      <h1 class="page-label">Karaoke</h1>
       <RouterLink to="/karaoke/live" class="archive">共享伴唱</RouterLink>
       <RouterLink to="/recordings" class="archive">
         <svg viewBox="0 0 20 20" aria-hidden="true">

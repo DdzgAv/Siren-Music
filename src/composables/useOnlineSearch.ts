@@ -1,9 +1,10 @@
 import { computed, onScopeDispose, ref, watch, type Ref } from 'vue'
 import { getSource } from '@/core/source/registry'
 import type { Artist, Track } from '@/core/source/types'
+import { selected } from './useSources'
 import { useNotice } from './useNotice'
 
-export function useOnlineSearch(keyword: Ref<string>) {
+export function useOnlineSearch(keyword: Ref<string>, local?: Ref<Track[]>) {
   const { notify } = useNotice()
   const songs = ref<Track[]>([])
   const total = ref(0)
@@ -40,8 +41,17 @@ export function useOnlineSearch(keyword: Ref<string>) {
     error.value = ''
     if (!query) return
 
+    if (selected.value === 'local') {
+      const term = query.toLowerCase()
+      songs.value = (local?.value ?? []).filter((t) =>
+        [t.title, t.artist, t.album].some((v) => v?.toLowerCase().includes(term)),
+      )
+      total.value = songs.value.length
+      loading.value = false
+      return
+    }
     try {
-      const source = getSource('kugou')
+      const source = getSource(selected.value)
       if (!source?.searchPage) throw new Error('在线音源未注册')
       const [result, artistList] = await Promise.all([
         source.searchPage(query, 1),
@@ -65,7 +75,7 @@ export function useOnlineSearch(keyword: Ref<string>) {
     const id = queryId
     loadingMore.value = true
     try {
-      const source = getSource('kugou')
+      const source = getSource(selected.value)
       if (!source?.searchPage) return
       const next = page.value + 1
       const result = await source.searchPage(keyword.value, next)
@@ -87,7 +97,7 @@ export function useOnlineSearch(keyword: Ref<string>) {
     artistLoading.value = true
     artistSongs.value = []
     try {
-      const source = getSource('kugou')
+      const source = getSource(selected.value)
       if (!source?.getArtistSongs) throw new Error('音源不支持歌手歌曲')
       const result = await source.getArtistSongs(artist.id)
       if (id === artistId) artistSongs.value = result
@@ -98,7 +108,11 @@ export function useOnlineSearch(keyword: Ref<string>) {
     }
   }
 
-  watch(keyword, runSearch, { immediate: true, flush: 'sync' })
+  watch(
+    [keyword, selected, () => (selected.value === 'local' ? local?.value : undefined)],
+    ([q]) => runSearch(q),
+    { immediate: true, flush: 'sync' },
+  )
   onScopeDispose(() => {
     queryId++
     artistId++

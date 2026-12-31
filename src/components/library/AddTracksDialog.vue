@@ -63,7 +63,6 @@ function confirm() {
       <section class="dialog" role="dialog" aria-modal="true" @keydown.esc="emit('close')">
         <header class="head">
           <div>
-            <p class="label">ADD TRACKS</p>
             <h2 class="title">{{ target?.name ?? '选择歌曲' }}</h2>
           </div>
           <button class="close" type="button" aria-label="关闭" @click="emit('close')">×</button>
@@ -130,14 +129,6 @@ function confirm() {
   align-items: flex-start;
   justify-content: space-between;
   padding: 20px 20px 0;
-}
-
-.label {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 10px;
-  letter-spacing: 0.18em;
-  color: var(--muted);
 }
 
 .title {

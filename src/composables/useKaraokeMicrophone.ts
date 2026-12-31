@@ -1,3 +1,4 @@
+import { mixDefaults } from './useMixDefaults'
 import { setGain } from '@/adapters/audio/gain'
 import { makeImpulse } from '@/adapters/audio/impulse'
 import { onScopeDispose, ref, watch } from 'vue'
@@ -29,9 +30,9 @@ export function useKaraokeMicrophone(
   const score = ref(0)
   const devices = ref<MediaDeviceInfo[]>([])
   const selectedDevice = ref('')
-  const vocalVolume = ref(0.85)
-  const reverbAmount = ref(0.2)
-  const delayAmount = ref(0.12)
+  const vocalVolume = ref(mixDefaults.voice)
+  const reverbAmount = ref(mixDefaults.reverb)
+  const delayAmount = ref(mixDefaults.delay)
 
   let micStream: MediaStream | null = null
   let micSource: MediaStreamAudioSourceNode | null = null
@@ -291,9 +292,9 @@ export function useKaraokeMicrophone(
   }
 
   function resetEffects() {
-    vocalVolume.value = 0.85
-    reverbAmount.value = 0.2
-    delayAmount.value = 0.12
+    vocalVolume.value = mixDefaults.voice
+    reverbAmount.value = mixDefaults.reverb
+    delayAmount.value = mixDefaults.delay
     notify('已恢复默认音效')
   }
 

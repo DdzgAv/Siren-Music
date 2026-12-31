@@ -3,6 +3,7 @@ import { createPinia } from 'pinia'
 import piniaPluginPersistedstate from 'pinia-plugin-persistedstate'
 import App from '@/App.vue'
 import router from '@/router'
+import { restoreSources } from '@/composables/useSources'
 import { registerBuiltinSources } from '@/sources'
 import '@/styles/main.css'
 
@@ -20,6 +21,7 @@ if (location.pathname === '/karaoke/source') {
   app.use(router)
 
   registerBuiltinSources()
+  restoreSources()
 
   app.mount('#app')
 }

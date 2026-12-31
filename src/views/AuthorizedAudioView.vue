@@ -160,7 +160,6 @@ onBeforeUnmount(() => {
 
 <template>
   <main>
-    <span class="page-label">Siren Music / Source</span>
     <h1 class="page-title">授权音源</h1>
     <section class="panel">
       <h2 class="panel-title">{{ title || (loading ? 'Demucs 正在分离…' : '选择一首歌') }}</h2>

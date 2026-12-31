@@ -91,7 +91,6 @@ function edit(info: RecordingInfo) {
 
 <template>
   <section class="recordings">
-    <p class="page-label">KARAOKE</p>
     <h1 class="page-title">我的录音</h1>
     <nav class="recordings-nav" aria-label="页面导航">
       <RouterLink to="/library">返回曲库</RouterLink>

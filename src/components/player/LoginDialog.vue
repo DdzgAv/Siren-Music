@@ -112,7 +112,6 @@ onBeforeUnmount(stopPolling)
         <section class="dialog" role="dialog" aria-modal="true">
         <header class="head">
           <div>
-            <p class="label">KUGOU LOGIN</p>
             <h2 class="title">扫码登录</h2>
           </div>
           <button class="close" type="button" aria-label="关闭" @click="emit('close')">×</button>
@@ -163,14 +162,6 @@ onBeforeUnmount(stopPolling)
   align-items: flex-start;
   justify-content: space-between;
   padding: 20px 20px 0;
-}
-
-.label {
-  margin: 0;
-  font-family: var(--font-display);
-  font-size: 10px;
-  letter-spacing: 0.18em;
-  color: var(--muted);
 }
 
 .title {

@@ -1,9 +1,19 @@
 <script setup lang="ts">
-import { useRouter } from 'vue-router'
+import { ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import SourceMenu from './SourceMenu.vue'
 import brandM from '@/assets/brand-m-mark.png'
 
 const router = useRouter()
-const onlineEnabled = import.meta.env.VITE_ENABLE_ONLINE !== 'false'
+const route = useRoute()
+const query = ref('')
+watch(
+  () => route.query.q,
+  (value) => {
+    query.value = typeof value === 'string' ? value : ''
+  },
+  { immediate: true },
+)
 
 function goHome() {
   void router.push('/library')
@@ -27,7 +37,7 @@ function onSearch(event: KeyboardEvent) {
       <img class="logo-mark" :src="brandM" alt="" />
     </button>
 
-    <label v-if="onlineEnabled" class="search">
+    <label class="search">
       <span class="sc sc-tl"></span>
       <span class="sc sc-tr"></span>
       <span class="sc sc-bl"></span>
@@ -36,13 +46,23 @@ function onSearch(event: KeyboardEvent) {
         <circle cx="8.5" cy="8.5" r="5.5" />
         <path d="m13 13 4 4" />
       </svg>
-      <input type="search" placeholder="Search" autocapitalize="none" spellcheck="false" @keyup.enter="onSearch" />
+      <input
+        v-model="query"
+        aria-label="搜索歌曲"
+        type="search"
+        placeholder="Search"
+        autocapitalize="none"
+        spellcheck="false"
+        @keyup.enter="onSearch"
+      />
     </label>
+    <SourceMenu />
   </header>
 </template>
 
 <style scoped>
 .topbar {
+  z-index: 20;
   position: relative;
   display: flex;
   align-items: center;
@@ -198,8 +218,15 @@ function onSearch(event: KeyboardEvent) {
 }
 
 @media (max-width: 640px) {
-  .search {
-    display: none;
+  .topbar {
+    gap: 10px;
+    padding: 0 10px;
+  }
+  .search,
+  .search:focus-within {
+    min-width: 0;
+    flex: 1;
+    width: auto;
   }
 }
 </style>

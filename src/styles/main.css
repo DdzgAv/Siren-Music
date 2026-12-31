@@ -79,25 +79,6 @@ input {
   padding: 0;
 }
 
-.page-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-family: var(--font-display);
-  font-size: 11px;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--steel);
-}
-
-.page-label::before,
-.page-label::after {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border: 1px solid var(--ink);
-}
-
 .page-title {
   margin: 10px 0 6px;
   font-size: 34px;

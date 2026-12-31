@@ -44,7 +44,6 @@ onBeforeRouteLeave(async () => {
 <template>
   <section class="karaoke" @keydown.stop>
     <header class="karaoke-top">
-      <h1 class="page-label">Live / K 歌</h1>
       <RouterLink class="archive" to="/recordings">我的录音</RouterLink>
       <RouterLink :to="player.current ? '/karaoke' : '/library'"
         >返回{{ player.current ? ' K 歌' : '曲库' }} ×</RouterLink
